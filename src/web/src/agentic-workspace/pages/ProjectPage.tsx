@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { workspaceApi } from "../api";
+import { NEW_TOPIC_TITLE, TOPIC_HINT } from "../copy";
 import { ShareChatDialog } from "../ShareChatDialog";
 
 export function WorkspaceProjectPage() {
@@ -37,7 +38,7 @@ export function WorkspaceProjectPage() {
   });
 
   const createChat = useMutation({
-    mutationFn: () => workspaceApi.createChat({ projectId, title: "New chat" }),
+    mutationFn: () => workspaceApi.createChat({ projectId, title: NEW_TOPIC_TITLE }),
     onSuccess: (chat) => {
       void queryClient.invalidateQueries({ queryKey: ["ws-sidebar"] });
       void queryClient.invalidateQueries({ queryKey: ["ws-project-chats", projectId] });
@@ -51,10 +52,13 @@ export function WorkspaceProjectPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center justify-between px-8 py-4">
-        <h1 className="text-sm font-semibold">{project?.name ?? "Project"}</h1>
+        <div className="min-w-0">
+          <h1 className="text-sm font-semibold">{project?.name ?? "Project"}</h1>
+          <p className="mt-1 max-w-xl text-xs text-muted-foreground">{TOPIC_HINT}</p>
+        </div>
         <div className="flex gap-2">
           <Button size="sm" className="rounded-full" onClick={() => createChat.mutate()}>
-            <Plus /> New chat
+            <Plus /> New topic
           </Button>
           <Button size="sm" variant="outline" className="rounded-full" onClick={() => setShareOpen(true)}>
             <Share2 /> Share
@@ -82,7 +86,7 @@ export function WorkspaceProjectPage() {
           </Card>
           <Card className="rounded-2xl shadow-sm">
             <CardHeader>
-              <CardTitle className="text-sm font-medium">Files from repository</CardTitle>
+              <CardTitle className="text-sm font-medium">Files from Public</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-2 text-sm">
               {(filesQuery.data ?? []).map((file) => (
@@ -92,18 +96,18 @@ export function WorkspaceProjectPage() {
                 </Link>
               ))}
               {(filesQuery.data ?? []).length === 0 ? (
-                <p className="text-sm text-muted-foreground">No linked files yet. Browse the repository and attach docs from there.</p>
+                <p className="text-sm text-muted-foreground">No linked files yet. Browse Public and attach docs from there.</p>
               ) : null}
             </CardContent>
           </Card>
         </div>
         <Card className="mt-4 rounded-2xl shadow-sm">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Chats in this project</CardTitle>
+            <CardTitle className="text-sm font-medium">Topics in this project</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-[1fr_160px_140px] gap-2 px-1 pb-2 text-xs text-muted-foreground">
-              <span>Chat</span>
+              <span>Topic</span>
               <span>Last activity</span>
               <span>Visibility</span>
             </div>

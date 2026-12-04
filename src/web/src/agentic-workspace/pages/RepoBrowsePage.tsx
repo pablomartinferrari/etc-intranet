@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { workspaceApi, type RepoDocument, type RepoFolder } from "../api";
+import { displayFolderName, displayRepoPath } from "../copy";
 
 function FileIcon({ type }: { type: string }) {
   if (type === "spreadsheet") return <FileSpreadsheet className="size-4" />;
@@ -148,7 +149,7 @@ export function WorkspaceRepoBrowsePage() {
   const newChatMutation = useMutation({
     mutationFn: () =>
       workspaceApi.createChat({
-        title: `Chat in ${browseQuery.data?.folder.name ?? "folder"}`,
+        title: `Topic in ${displayFolderName(browseQuery.data?.folder.name ?? "folder", browseQuery.data?.folder.parentId)}`,
         folderId: browseQuery.data?.folder.id,
       }),
     onSuccess: (chat) => {
@@ -162,7 +163,7 @@ export function WorkspaceRepoBrowsePage() {
   const folders = treeQuery.data?.repository ?? [];
   const selected = browse?.selected;
   const isRoot = !browse?.folder.parentId;
-  const folderName = browse?.folder.name ?? "folder";
+  const folderName = browse ? displayFolderName(browse.folder.name, browse.folder.parentId) : "folder";
   const isEmpty = (browse?.children ?? []).length === 0 && (browse?.documents ?? []).length === 0;
 
   const moveOptions = useMemo(() => {
@@ -384,7 +385,7 @@ export function WorkspaceRepoBrowsePage() {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => void dropOnFolder(e, crumb.id)}
               >
-                {crumb.name}
+                {index === 0 ? "Public" : crumb.name}
               </Link>
             </span>
           ))}
@@ -449,7 +450,7 @@ export function WorkspaceRepoBrowsePage() {
             onClick={() => newChatMutation.mutate()}
             disabled={newChatMutation.isPending || !browse}
           >
-            <MessageSquare /> Chat in this folder
+            <MessageSquare /> Topic in this folder
           </Button>
         </div>
       </header>
@@ -570,7 +571,7 @@ export function WorkspaceRepoBrowsePage() {
                           <Folder className="size-4 text-muted-foreground" />
                           {child.name}
                           {child.chatCount ? (
-                            <span className="text-[11px] text-muted-foreground">{child.chatCount} chats</span>
+                            <span className="text-[11px] text-muted-foreground">{child.chatCount} topics</span>
                           ) : null}
                         </span>
                       </td>
@@ -621,7 +622,7 @@ export function WorkspaceRepoBrowsePage() {
                         <RowMenu
                           label={`Actions for ${doc.name}`}
                           items={[
-                            { label: "Chat about this file", onSelect: () => askMutation.mutate(doc) },
+                            { label: "Topic about this file", onSelect: () => askMutation.mutate(doc) },
                             { label: "Re-index", onSelect: () => reindexMutation.mutate(doc) },
                             { label: "Rename", onSelect: () => beginRenameDocument(doc) },
                             { label: "Move", onSelect: () => beginMoveDocument(doc) },
@@ -636,7 +637,7 @@ export function WorkspaceRepoBrowsePage() {
             )}
             {(chatsQuery.data ?? []).length > 0 ? (
               <div className="border-t px-4 py-3">
-                <p className="mb-2 text-xs font-medium text-muted-foreground">Chats in this folder</p>
+                <p className="mb-2 text-xs font-medium text-muted-foreground">Topics in this folder</p>
                 <ul className="flex flex-col gap-1">
                   {(chatsQuery.data ?? []).map((chat) => (
                     <li key={chat.id}>
@@ -667,7 +668,7 @@ export function WorkspaceRepoBrowsePage() {
                 {selected.path} · {Math.max(1, Math.round(selected.sizeBytes / 1024))} KB · {selected.isIndexed ? "Indexed" : "Not indexed"} · {selected.isPublic ? "Public" : "Private"}
               </p>
               <Button className="rounded-full" onClick={() => askMutation.mutate(selected)}>
-                <Sparkles /> Chat about this file
+                <Sparkles /> Topic about this file
               </Button>
               <Button
                 variant="outline"
@@ -679,7 +680,7 @@ export function WorkspaceRepoBrowsePage() {
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Select a file to preview it, or start a chat scoped to this folder.</p>
+            <p className="text-sm text-muted-foreground">Select a file to preview it, or start a topic scoped to this folder.</p>
           )}
         </aside>
       </div>
@@ -779,7 +780,7 @@ export function WorkspaceRepoBrowsePage() {
                 <SelectContent>
                   {moveOptions.map((folder) => (
                     <SelectItem key={folder.id} value={folder.id}>
-                      {folder.path}
+                      {displayRepoPath(folder.path)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -814,10 +815,10 @@ export function WorkspaceRepoBrowsePage() {
             </DialogTitle>
             <DialogDescription>
               {deleteTarget?.kind === "document"
-                ? "This file will be removed from the repository."
+                ? "This file will be removed from Public."
                 : deleteTarget?.recursive
-                  ? `${deleteTarget.message ?? "This folder is not empty."} Files and subfolders will be removed. Chats in this folder will be moved to My chats.`
-                  : "Files and subfolders in it will be removed. Chats in this folder will be moved to My chats."}
+                  ? `${deleteTarget.message ?? "This folder is not empty."} Files and subfolders will be removed. Topics in this folder stay in their project.`
+                  : "Files and subfolders in it will be removed. Topics in this folder stay in their project."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

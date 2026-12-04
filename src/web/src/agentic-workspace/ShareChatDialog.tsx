@@ -109,7 +109,7 @@ export function ShareChatDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Share chat</DialogTitle>
+          <DialogTitle>Share topic</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="flex gap-2">
@@ -203,7 +203,7 @@ export function ShareChatDialog({
           <div className="flex items-center justify-between rounded-lg border px-3 py-3">
             <div>
               <p className="text-sm font-medium">Real-time collaboration</p>
-              <p className="text-xs text-muted-foreground">Participants can chat with the agent together</p>
+              <p className="text-xs text-muted-foreground">Participants can work with the agent together</p>
             </div>
             <button
               type="button"

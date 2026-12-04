@@ -34,7 +34,7 @@ export function Composer({
         <Button type="button" size="icon-sm" variant="ghost" className="rounded-full" disabled>
           <Plus />
         </Button>
-        <Button type="button" size="icon-sm" variant="ghost" className="rounded-full" disabled title="Attach is available from the repository">
+        <Button type="button" size="icon-sm" variant="ghost" className="rounded-full" disabled title="Attach is available from Public">
           <Paperclip />
         </Button>
         <input

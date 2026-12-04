@@ -9,6 +9,8 @@ public static class WorkspaceIds
     public const string DemoUserDOid = "dev-user-d";
     public const string DemoGroupXOid = "dev-group-x";
 
+    public static readonly Guid ProjectGeneralYou = Guid.Parse("11111111-1111-1111-1111-111111111110");
+    public static readonly Guid ProjectGeneralB = Guid.Parse("11111111-1111-1111-1111-111111111109");
     public static readonly Guid ProjectAlpha = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid ProjectBeta = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
@@ -49,7 +51,8 @@ public static class WorkspaceIds
         DemoGroupXOid,
     ];
 
-    public static readonly IReadOnlyList<Guid> DemoProjectIds = [ProjectAlpha, ProjectBeta];
+    public static readonly IReadOnlyList<Guid> DemoProjectIds =
+        [ProjectGeneralYou, ProjectGeneralB, ProjectAlpha, ProjectBeta];
 
     public static readonly IReadOnlyList<Guid> DemoChatIds =
     [

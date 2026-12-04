@@ -257,16 +257,18 @@
         "common repository",
         "repository search",
         "collaborative chat",
-        "my day"
+        "my day",
+        "public files",
+        "topics"
       ],
-      "purpose": "Per-user workspace isolated from Chat at /knowledge. Your day meetings come from the signed-in user's Outlook calendar via delegated Microsoft Graph GET /me/calendarView (Calendars.Read). Follow-ups come from flagged mail and unreplied inbox messages (Mail.Read, separate OBO token). Chat uses the same LLM router as /knowledge with repository RAG. Production never seeds demo data. Realtime uses SignalR. The repository is hierarchical, indexed locally, and stored under HOME on Azure App Service.",
+      "purpose": "Per-user workspace isolated from Chat at /knowledge. Your day meetings come from the signed-in user's Outlook calendar via delegated Microsoft Graph GET /me/calendarView (Calendars.Read). Follow-ups come from flagged mail and unreplied inbox messages (Mail.Read, separate OBO token). Topics use the same LLM router as /knowledge with Public RAG. Production never seeds demo data. Realtime uses SignalR. Public is hierarchical, indexed locally, and stored under HOME on Azure App Service.",
       "commonQuestions": [
         "Where is the agentic workspace?",
         "What is Your day?",
-        "How do I search the repository?",
-        "How do I share a collaborative chat?"
+        "How do I search Public?",
+        "How do I share a collaborative topic?"
       ],
-      "fallbackAnswer": "Open Workspace from Home (or go to /workspace). Your day is your Outlook calendar and mail follow-ups. Use projects for instructions and linked files, Share on a chat for Entra users/groups, and the repository sidebar to browse or upload. Chat answers use the same model as /knowledge and cite repository documents."
+      "fallbackAnswer": "Open Workspace from Home (or go to /workspace). Your day is your Outlook calendar and mail follow-ups. Use projects for instructions and linked files, Share on a topic for Entra users/groups, and the Public sidebar to browse or upload. Topic answers use the same model as /knowledge and cite Public documents."
     },
     {
       "id": "signin",

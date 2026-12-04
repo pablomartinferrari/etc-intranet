@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceApi, type DayItem, type DaySection } from "../api";
 import { Composer } from "../Composer";
+import { generalProjectId, NEW_TOPIC_TITLE } from "../copy";
 
 const ICONS = {
   meetings: Calendar,
@@ -149,10 +150,15 @@ export function WorkspaceHomePage() {
     calendar?.state === "unavailable" || calendar?.state === "consent_required" ? calendar.message : null;
   const mailIssue =
     mail?.state === "unavailable" || mail?.state === "consent_required" ? mail.message : null;
-  const chats = sidebarQuery.data?.myChats ?? [];
+  const chats = [
+    ...(sidebarQuery.data?.scopedChats ?? []),
+    ...(sidebarQuery.data?.myChats ?? []),
+  ];
   const shared = sidebarQuery.data?.sharedWithMe ?? [];
   const projects = sidebarQuery.data?.projects ?? [];
-  const emptyWorkspace = chats.length === 0 && projects.length === 0 && shared.length === 0;
+  const emptyWorkspace =
+    chats.length === 0 && shared.length === 0 && projects.every((p) => p.chatCount === 0);
+  const defaultProjectId = generalProjectId(projects);
   const llmFallback = capabilitiesQuery.data && !capabilitiesQuery.data.hostedLlmConfigured;
 
   return (
@@ -187,35 +193,37 @@ export function WorkspaceHomePage() {
         {llmFallback ? (
           <Alert className="mt-4">
             <Sparkles className="size-4" />
-            <AlertTitle>Chat is using repository search only</AlertTitle>
+            <AlertTitle>Topics are using Public search only</AlertTitle>
             <AlertDescription>
               No hosted language model is configured (KnowledgeBase__Fallback__ApiKey) and Ollama is not reachable.
               Workspace answers will say so instead of pretending to be an LLM conversation.
             </AlertDescription>
           </Alert>
         ) : null}
-        {emptyWorkspace && !dayQuery.isPending ? (
+        {emptyWorkspace && !dayQuery.isPending && !sidebarQuery.isPending ? (
           <Card className="mt-6 rounded-2xl shadow-sm">
             <CardHeader>
               <CardTitle className="text-sm font-medium">Your workspace is empty</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <p className="mb-2 w-full text-sm text-muted-foreground">
-                Start a chat, create a project with instructions, or upload files to the repository so the assistant has
-                something to cite.
+                Start a topic in General, create a project with instructions, or upload files to Public so the assistant
+                has something to cite.
               </p>
               <Button
                 size="sm"
                 className="rounded-full"
+                disabled={!defaultProjectId}
                 onClick={async () => {
-                  const chat = await workspaceApi.createChat({ title: "New chat" });
+                  if (!defaultProjectId) return;
+                  const chat = await workspaceApi.createChat({ title: NEW_TOPIC_TITLE, projectId: defaultProjectId });
                   navigate(`/workspace/chats/${chat.id}`);
                 }}
               >
-                <MessageSquare /> New chat
+                <MessageSquare /> New topic
               </Button>
               <Button size="sm" variant="outline" className="rounded-full" onClick={() => navigate("/workspace/repo")}>
-                <FolderUp /> Upload to repository
+                <FolderUp /> Upload to Public
               </Button>
             </CardContent>
           </Card>
@@ -263,7 +271,7 @@ export function WorkspaceHomePage() {
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
           <Card className="rounded-2xl shadow-sm">
             <CardHeader>
-              <CardTitle className="text-sm font-medium">Recent chats &amp; projects</CardTitle>
+              <CardTitle className="text-sm font-medium">Recent topics &amp; projects</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-2 text-sm">
               {chats.slice(0, 4).map((chat) => (
@@ -273,7 +281,7 @@ export function WorkspaceHomePage() {
                 </Link>
               ))}
               {chats.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No chats yet. Ask anything below or start a new chat.</p>
+                <p className="text-sm text-muted-foreground">No topics yet. Ask anything below or start a new topic.</p>
               ) : null}
             </CardContent>
           </Card>
@@ -288,7 +296,7 @@ export function WorkspaceHomePage() {
                 </Link>
               ))}
               {shared.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nothing shared with you yet. Share a chat with a coworker from the Share button.</p>
+                <p className="text-sm text-muted-foreground">Nothing shared with you yet. Share a topic with a coworker from the Share button.</p>
               ) : null}
             </CardContent>
           </Card>
@@ -306,11 +314,12 @@ export function WorkspaceHomePage() {
       <Composer
         disclaimer={
           llmFallback
-            ? "No language model is configured — answers come from repository search and say so."
+            ? "No language model is configured — answers come from Public search and say so."
             : "Uses the same language model as Chat at /knowledge."
         }
         onSend={async (text) => {
-          const chat = await workspaceApi.createChat({ title: "New chat" });
+          if (!defaultProjectId) return;
+          const chat = await workspaceApi.createChat({ title: NEW_TOPIC_TITLE, projectId: defaultProjectId });
           await workspaceApi.send(chat.id, text);
           navigate(`/workspace/chats/${chat.id}`);
         }}

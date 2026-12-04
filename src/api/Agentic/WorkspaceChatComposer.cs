@@ -51,15 +51,15 @@ public sealed class WorkspaceChatComposer : IWorkspaceChatComposer
         if (chat.Folder is not null)
         {
             return SystemPromptPreamble +
-                $"This chat is scoped to the repository folder '{chat.Folder.Path}' and its subfolders. " +
+                $"This topic is scoped to the Public folder '{chat.Folder.Path}' and its subfolders. " +
                 "Use only excerpts from that subtree. The only exception is a file the user named in the question, " +
-                "or a file this chat is attached to, which may live outside the folder. " +
-                "If nothing relevant is in the subtree, say so and name that folder; do not pull from the rest of the repository.";
+                "or a file this topic is attached to, which may live outside the folder. " +
+                "If nothing relevant is in the subtree, say so and name that folder; do not pull from the rest of Public.";
         }
 
         return SystemPromptPreamble +
-            "This chat is not in a folder (My chats). You may use the whole workspace repository the user can see. " +
-            "A file the user named, or a file this chat is attached to, is included even when keyword search is weak.";
+            "This topic is not in a Public folder. You may use the whole Public library the user can see. " +
+            "A file the user named, or a file this topic is attached to, is included even when keyword search is weak.";
     }
 
     private readonly ChatCompletionRouter _chat;
@@ -327,12 +327,12 @@ public sealed class WorkspaceChatComposer : IWorkspaceChatComposer
 
         if (chat.Folder is not null)
         {
-            sb.AppendLine($"Repository folder scope: {chat.Folder.Path} (this folder and its subfolders only).");
-            sb.AppendLine("Do not use files from outside this subtree unless they are named in the question or attached to this chat.");
+            sb.AppendLine($"Public folder scope: {chat.Folder.Path} (this folder and its subfolders only).");
+            sb.AppendLine("Do not use files from outside this subtree unless they are named in the question or attached to this topic.");
         }
         else
         {
-            sb.AppendLine("Repository scope: whole repository (My chats).");
+            sb.AppendLine("Public scope: whole Public library.");
         }
 
         if (chat.Document is not null)

@@ -128,7 +128,7 @@ public sealed partial class WorkspaceService
         {
             throw new AgenticException(
                 $"Folder is not empty ({childFolders} subfolder(s), {docs.Count} file(s)). " +
-                "Pass recursive=true to delete it. Chats in this folder are moved to My chats.",
+                "Pass recursive=true to delete it. Topics in this folder stay in their project.",
                 StatusCodes.Status409Conflict);
         }
 

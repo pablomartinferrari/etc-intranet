@@ -46,6 +46,24 @@ public sealed class WorkspaceSeeder
         _db.AgenticProjects.AddRange(
             new AgenticProject
             {
+                Id = WorkspaceIds.ProjectGeneralYou,
+                OwnerOid = owner,
+                Name = GeneralProject.Name,
+                Instructions = "",
+                CreatedAt = now.AddDays(-14),
+                UpdatedAt = now.AddHours(-12),
+            },
+            new AgenticProject
+            {
+                Id = WorkspaceIds.ProjectGeneralB,
+                OwnerOid = WorkspaceIds.DemoUserBOid,
+                Name = GeneralProject.Name,
+                Instructions = "",
+                CreatedAt = now.AddDays(-14),
+                UpdatedAt = now.AddHours(-12),
+            },
+            new AgenticProject
+            {
                 Id = WorkspaceIds.ProjectAlpha,
                 OwnerOid = owner,
                 Name = "Project Alpha",
@@ -86,6 +104,7 @@ public sealed class WorkspaceSeeder
             {
                 Id = WorkspaceIds.ChatUnfiled,
                 OwnerOid = owner,
+                ProjectId = WorkspaceIds.ProjectGeneralYou,
                 Title = "Unfiled chat",
                 CreatedAt = now.AddDays(-2),
                 UpdatedAt = now.AddHours(-8),
@@ -94,6 +113,7 @@ public sealed class WorkspaceSeeder
             {
                 Id = WorkspaceIds.ChatTeam,
                 OwnerOid = WorkspaceIds.DemoUserBOid,
+                ProjectId = WorkspaceIds.ProjectGeneralB,
                 Title = "Team chat",
                 RealtimeCollaboration = true,
                 CreatedAt = now.AddDays(-1),
@@ -103,6 +123,7 @@ public sealed class WorkspaceSeeder
             {
                 Id = WorkspaceIds.ChatSharedByMe,
                 OwnerOid = owner,
+                ProjectId = WorkspaceIds.ProjectGeneralYou,
                 Title = "Chat title",
                 RealtimeCollaboration = true,
                 CreatedAt = now.AddDays(-6),

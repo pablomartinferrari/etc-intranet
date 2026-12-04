@@ -86,6 +86,8 @@ public static class AgenticServiceExtensions
         }
 
         await cleanup.EnsureRootFolderAsync(cancellationToken);
+        var db = scope.ServiceProvider.GetRequiredService<Intranet.Api.Data.IntranetDbContext>();
+        await GeneralProject.AssignOrphanChatsAsync(db, ownerOid: null, cancellationToken);
     }
 
     public static IEndpointRouteBuilder MapAgenticWorkspace(this IEndpointRouteBuilder endpoints)

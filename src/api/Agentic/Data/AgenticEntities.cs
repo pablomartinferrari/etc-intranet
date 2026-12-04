@@ -43,7 +43,7 @@ public sealed class AgenticChat
     public Guid? ProjectId { get; set; }
     public Guid? FolderId { get; set; }
     public Guid? DocumentId { get; set; }
-    public string Title { get; set; } = "New chat";
+    public string Title { get; set; } = "New topic";
     public bool RealtimeCollaboration { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

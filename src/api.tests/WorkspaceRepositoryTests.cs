@@ -128,7 +128,7 @@ public class WorkspaceRepositoryTests
         var conflict = await Assert.ThrowsAsync<AgenticException>(() =>
             harness.Service.DeleteFolderAsync(harness.Actor, folder.Id, recursive: false, CancellationToken.None));
         Assert.Equal(StatusCodes.Status409Conflict, conflict.StatusCode);
-        Assert.Contains("My chats", conflict.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("stay in their project", conflict.Message, StringComparison.OrdinalIgnoreCase);
 
         await harness.Service.DeleteFolderAsync(harness.Actor, folder.Id, recursive: true, CancellationToken.None);
         Assert.False(await harness.Db.AgenticRepoDocuments.AnyAsync(d => d.Id == doc.Id));
