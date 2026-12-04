@@ -16,23 +16,25 @@ namespace Intranet.Api.Tests;
 public class WorkspaceChatScopeTests
 {
     [Fact]
-    public async Task SidebarMyChatsExcludesFolderAndProjectScopedChats()
+    public async Task SidebarListsProjectAndFolderTopicsAndKeepsMyChatsEmpty()
     {
         await using var harness = await Harness.CreateAsync();
         var actor = harness.Actor;
-        var unscoped = await harness.Service.CreateChatAsync(actor, new CreateChatRequestDto("Loose", null, null, false), CancellationToken.None);
+        var missing = await Assert.ThrowsAsync<AgenticException>(() =>
+            harness.Service.CreateChatAsync(actor, new CreateChatRequestDto("Loose", null, null, false), CancellationToken.None));
+        Assert.Equal(400, missing.StatusCode);
+
         var project = await harness.Service.CreateProjectAsync(actor, new CreateProjectRequestDto("Alpha", null), CancellationToken.None);
         var inProject = await harness.Service.CreateChatAsync(actor, new CreateChatRequestDto("Project chat", project.Id, null, false), CancellationToken.None);
         var folder = await harness.Service.CreateFolderAsync(actor, harness.RootId, "Bids", CancellationToken.None);
         var inFolder = await harness.Service.CreateChatAsync(actor, new CreateChatRequestDto("Folder chat", null, folder.Id, false), CancellationToken.None);
 
         var sidebar = await harness.Service.GetSidebarAsync(actor, CancellationToken.None);
+        var general = Assert.Single(sidebar.Projects, p => p.Name == GeneralProject.Name);
 
-        Assert.Contains(sidebar.MyChats, c => c.Id == unscoped.Id);
-        Assert.DoesNotContain(sidebar.MyChats, c => c.Id == inProject.Id);
-        Assert.DoesNotContain(sidebar.MyChats, c => c.Id == inFolder.Id);
+        Assert.Empty(sidebar.MyChats);
         Assert.Contains(sidebar.ScopedChats, c => c.Id == inProject.Id && c.ProjectId == project.Id);
-        Assert.Contains(sidebar.ScopedChats, c => c.Id == inFolder.Id && c.FolderId == folder.Id && c.FolderPath!.Contains("Bids", StringComparison.Ordinal));
+        Assert.Contains(sidebar.ScopedChats, c => c.Id == inFolder.Id && c.FolderId == folder.Id && c.ProjectId == general.Id && c.FolderPath!.Contains("Bids", StringComparison.Ordinal));
         Assert.Equal(1, sidebar.Repository.Single(f => f.Id == folder.Id).ChatCount);
         Assert.Equal(1, sidebar.Projects.Single(p => p.Id == project.Id).ChatCount);
     }
@@ -83,7 +85,7 @@ public class WorkspaceChatScopeTests
     }
 
     [Fact]
-    public async Task DeletingFolderMovesChatsToMyChatsAndKeepsThemOnRenameAndMove()
+    public async Task DeletingFolderClearsFolderScopeAndKeepsTopicInGeneral()
     {
         await using var harness = await Harness.CreateAsync();
         var parent = await harness.Service.CreateFolderAsync(harness.Actor, harness.RootId, "Parent", CancellationToken.None);
@@ -108,9 +110,11 @@ public class WorkspaceChatScopeTests
         await harness.Service.DeleteFolderAsync(harness.Actor, folder.Id, recursive: false, CancellationToken.None);
         var stored = await harness.Db.AgenticChats.AsNoTracking().SingleAsync(c => c.Id == chat.Id);
         Assert.Null(stored.FolderId);
+        Assert.NotNull(stored.ProjectId);
         var sidebar = await harness.Service.GetSidebarAsync(harness.Actor, CancellationToken.None);
-        Assert.Contains(sidebar.MyChats, c => c.Id == chat.Id);
-        Assert.DoesNotContain(sidebar.ScopedChats, c => c.Id == chat.Id);
+        Assert.DoesNotContain(sidebar.MyChats, c => c.Id == chat.Id);
+        Assert.Contains(sidebar.ScopedChats, c => c.Id == chat.Id && c.ProjectId == stored.ProjectId);
+        Assert.Equal(GeneralProject.Name, sidebar.Projects.Single(p => p.Id == stored.ProjectId).Name);
     }
 
     [Fact]
@@ -145,7 +149,7 @@ public class WorkspaceChatScopeTests
 
         Assert.Contains("Root / Folder A", hosted.LastUserPrompt, StringComparison.Ordinal);
         Assert.Contains("this folder and its subfolders only", hosted.LastUserPrompt, StringComparison.Ordinal);
-        Assert.Contains("scoped to the repository folder 'Root / Folder A'", hosted.LastSystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("scoped to the Public folder 'Root / Folder A'", hosted.LastSystemPrompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Folder search was weak", hosted.LastUserPrompt, StringComparison.Ordinal);
     }
 
@@ -171,7 +175,7 @@ public class WorkspaceChatScopeTests
         Assert.DoesNotContain("Folder search was weak", hosted.LastUserPrompt, StringComparison.Ordinal);
         Assert.Contains("Root / Hotel", hosted.LastUserPrompt, StringComparison.Ordinal);
         Assert.Contains("No matching documents in Root / Hotel", hosted.LastUserPrompt, StringComparison.Ordinal);
-        Assert.Contains("do not pull from the rest of the repository", hosted.LastSystemPrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("do not pull from the rest of Public", hosted.LastSystemPrompt, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(answer.Citations, c => (c.Path ?? "").Contains("warehouse", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(answer.Citations);
     }
@@ -279,10 +283,10 @@ public class WorkspaceChatScopeTests
 
         var answer = await composer.ComposeAsync(chat, "pallet count", [], CancellationToken.None);
 
-        Assert.Contains("whole repository (My chats)", hosted.LastUserPrompt, StringComparison.Ordinal);
+        Assert.Contains("whole Public library", hosted.LastUserPrompt, StringComparison.Ordinal);
         Assert.Contains("warehouse.txt", hosted.LastUserPrompt, StringComparison.Ordinal);
         Assert.Contains("warehouse pallet count", hosted.LastUserPrompt, StringComparison.Ordinal);
-        Assert.Contains("My chats", hosted.LastSystemPrompt, StringComparison.Ordinal);
+        Assert.Contains("not in a Public folder", hosted.LastSystemPrompt, StringComparison.Ordinal);
         Assert.Contains(answer.Citations, c =>
             c.Title == "warehouse.txt" && (c.Path ?? "").Contains("Root / Other", StringComparison.Ordinal));
     }

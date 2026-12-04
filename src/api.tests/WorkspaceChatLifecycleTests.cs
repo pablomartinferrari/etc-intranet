@@ -19,10 +19,7 @@ public class WorkspaceChatLifecycleTests
     public async Task OwnerCanRenameChatAndTitleIsTrimmed()
     {
         await using var harness = await Harness.CreateAsync();
-        var chat = await harness.Service.CreateChatAsync(
-            harness.Actor,
-            new CreateChatRequestDto("Draft", null, null, false),
-            CancellationToken.None);
+        var chat = await harness.CreateTopicAsync("Draft");
 
         var updated = await harness.Service.UpdateChatAsync(
             harness.Actor,
@@ -42,10 +39,7 @@ public class WorkspaceChatLifecycleTests
     public async Task RenameRejectsMissingTitle(string? title)
     {
         await using var harness = await Harness.CreateAsync();
-        var chat = await harness.Service.CreateChatAsync(
-            harness.Actor,
-            new CreateChatRequestDto("Draft", null, null, false),
-            CancellationToken.None);
+        var chat = await harness.CreateTopicAsync("Draft");
 
         if (title is null)
         {
@@ -73,10 +67,7 @@ public class WorkspaceChatLifecycleTests
     public async Task RenameRejectsTitleOverMaxLength()
     {
         await using var harness = await Harness.CreateAsync();
-        var chat = await harness.Service.CreateChatAsync(
-            harness.Actor,
-            new CreateChatRequestDto("Draft", null, null, false),
-            CancellationToken.None);
+        var chat = await harness.CreateTopicAsync("Draft");
         var tooLong = new string('a', WorkspaceService.ChatTitleMaxLength + 1);
 
         var ex = await Assert.ThrowsAsync<AgenticException>(() =>
@@ -114,10 +105,7 @@ public class WorkspaceChatLifecycleTests
     public async Task StrangerRenameOrDeleteReturnsNotFound()
     {
         await using var harness = await Harness.CreateAsync();
-        var chat = await harness.Service.CreateChatAsync(
-            harness.Actor,
-            new CreateChatRequestDto("Secret", null, null, false),
-            CancellationToken.None);
+        var chat = await harness.CreateTopicAsync("Secret");
         var stranger = new WorkspaceActor("stranger", "Stranger", "stranger@etc.local");
 
         var rename = await Assert.ThrowsAsync<AgenticException>(() =>
@@ -234,12 +222,23 @@ public class WorkspaceChatLifecycleTests
             return new Harness { Db = db, Service = service, RootId = root.Id, RootPath = rootPath };
         }
 
+        public async Task<Guid> GeneralIdAsync()
+        {
+            var sidebar = await Service.GetSidebarAsync(Actor, CancellationToken.None);
+            return sidebar.Projects.Single(p => p.Name == GeneralProject.Name).Id;
+        }
+
+        public async Task<WorkspaceChatDto> CreateTopicAsync(string title, Guid? folderId = null)
+        {
+            return await Service.CreateChatAsync(
+                Actor,
+                new CreateChatRequestDto(title, await GeneralIdAsync(), folderId, false),
+                CancellationToken.None);
+        }
+
         public async Task<WorkspaceChatDto> ShareWithAsync(string oid, string role)
         {
-            var chat = await Service.CreateChatAsync(
-                Actor,
-                new CreateChatRequestDto("Shared", null, null, false),
-                CancellationToken.None);
+            var chat = await CreateTopicAsync("Shared");
             await Service.AddShareAsync(
                 Actor,
                 chat.Id,

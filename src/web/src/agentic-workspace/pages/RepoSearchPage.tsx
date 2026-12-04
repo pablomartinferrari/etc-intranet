@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { workspaceApi } from "../api";
+import { displayRepoPath } from "../copy";
 
 function Highlighted({ text, terms }: { text: string; terms: string[] }) {
   if (!terms.length) return <>{text}</>;
@@ -32,8 +33,8 @@ export function WorkspaceRepoSearchPage() {
   const navigate = useNavigate();
   const q = params.get("q") ?? "";
   const folderId = params.get("folderId") || undefined;
-  // "All of repository" is a manual choice (`all=1`) or the default when search
-  // was opened without a folder. Empty-state "Search all of repository" only
+  // "All of Public" is a manual choice (`all=1`) or the default when search
+  // was opened without a folder. Empty-state "Search all of Public" only
   // widens when the user clicks it — search never auto-widens.
   const allRepo = params.get("all") === "1" || !folderId;
   const scopedFolderId = allRepo ? undefined : folderId;
@@ -52,7 +53,8 @@ export function WorkspaceRepoSearchPage() {
     return sidebarQuery.data?.repository.find((f) => f.id === folderId)?.path;
   }, [searchQuery.data, sidebarQuery.data, folderId]);
 
-  const scopeLabel = scopedFolderId && folderPath ? `Searching in ${folderPath}` : "Searching all of repository";
+  const shownPath = displayRepoPath(folderPath);
+  const scopeLabel = scopedFolderId && shownPath ? `Searching in ${shownPath}` : "Searching all of Public";
 
   function setAllRepo(next: boolean) {
     const nextParams = new URLSearchParams(params);
@@ -96,7 +98,7 @@ export function WorkspaceRepoSearchPage() {
             {folderId ? (
               <label className="flex items-center gap-2 text-[11px]">
                 <Checkbox checked={allRepo} onCheckedChange={(value) => setAllRepo(value === true)} />
-                All of repository
+                All of Public
               </label>
             ) : null}
           </div>
@@ -127,13 +129,13 @@ export function WorkspaceRepoSearchPage() {
         </aside>
         <div className="min-h-0 overflow-y-auto">
           <p className="mb-3 text-sm text-muted-foreground">
-            {searchQuery.data ? `${searchQuery.data.total} results · ${scopeLabel}` : "Search the indexed repository"}
+            {searchQuery.data ? `${searchQuery.data.total} results · ${scopeLabel}` : "Search indexed Public files"}
           </p>
           {emptyScoped ? (
             <div className="mb-4 rounded-2xl border px-4 py-3 text-sm">
               <p className="text-muted-foreground">Nothing in this folder or its subfolders matched.</p>
               <Button className="mt-2 rounded-full" size="sm" onClick={() => setAllRepo(true)}>
-                Search all of repository
+                Search all of Public
               </Button>
             </div>
           ) : null}

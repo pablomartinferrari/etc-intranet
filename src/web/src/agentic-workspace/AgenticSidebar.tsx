@@ -9,14 +9,32 @@ import {
   Share2,
   Users,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { NavLink, useNavigate } from "react-router-dom";
 
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { workspaceApi, type RepoFolder, type SidebarPayload, type WorkspaceChat, type WorkspaceProject } from "./api";
 import { ChatOverflowMenu } from "./ChatActions";
+import { displayFolderName, generalProjectId, NEW_TOPIC_TITLE, TOPIC_HINT } from "./copy";
 
 function locationLabel(chat: WorkspaceChat) {
   return chat.documentName || chat.folderPath || chat.projectName || undefined;
@@ -146,7 +164,7 @@ function FolderNode({
           <Row
             to={`/workspace/repo/${folder.id}`}
             icon={<Folder className="size-3.5" />}
-            label={folder.name}
+            label={displayFolderName(folder.name, folder.parentId)}
             meta={folder.chatCount ? `${folder.chatCount}` : undefined}
           />
         </div>
@@ -169,16 +187,16 @@ function FolderNode({
 
 export function AgenticSidebar({
   data,
-  onNewChat,
 }: {
   data?: SidebarPayload;
-  onNewChat: () => void;
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("");
   const [projectName, setProjectName] = useState("");
   const [creatingProject, setCreatingProject] = useState(false);
+  const [topicOpen, setTopicOpen] = useState(false);
+  const [topicProjectId, setTopicProjectId] = useState("");
   const q = filter.trim().toLowerCase();
 
   const projects = data?.projects ?? [];
@@ -194,7 +212,21 @@ export function AgenticSidebar({
     return map;
   }, [scoped]);
 
-  const unfiled = data?.myChats ?? [];
+  const defaultProjectId = generalProjectId(projects) ?? "";
+  useEffect(() => {
+    if (defaultProjectId) setTopicProjectId(defaultProjectId);
+  }, [defaultProjectId]);
+
+  const createTopic = useMutation({
+    mutationFn: () => workspaceApi.createChat({ title: NEW_TOPIC_TITLE, projectId: topicProjectId }),
+    onSuccess: (chat) => {
+      setTopicOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["ws-sidebar"] });
+      void queryClient.invalidateQueries({ queryKey: ["ws-project"] });
+      navigate(`/workspace/chats/${chat.id}`);
+    },
+  });
+
   const folderChats = scoped.filter((c) => c.folderId);
   const rootFolder = (data?.repository ?? []).find((f) => !f.parentId);
   const rootScopedChats = scoped.filter((c) => c.folderId && c.folderId === rootFolder?.id);
@@ -206,7 +238,6 @@ export function AgenticSidebar({
   );
   const searchHits = q
     ? uniqueChats([
-        ...unfiled,
         ...scoped,
         ...(data?.sharedWithMe ?? []),
         ...(data?.sharedByMe ?? []),
@@ -235,11 +266,11 @@ export function AgenticSidebar({
       <div className="flex flex-col gap-1 px-2">
         <button
           type="button"
-          onClick={onNewChat}
+          onClick={() => setTopicOpen(true)}
           className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-sidebar-foreground/85 hover:bg-sidebar-accent"
         >
           <Plus className="size-4" />
-          New chat
+          New topic
         </button>
         {creatingProject ? (
           <form
@@ -293,7 +324,7 @@ export function AgenticSidebar({
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Search chats & repository"
+            placeholder="Search topics & Public"
             className="h-8 border-sidebar-border bg-sidebar-accent/40 pl-8 text-xs text-sidebar-foreground placeholder:text-sidebar-foreground/40"
           />
         </div>
@@ -301,7 +332,7 @@ export function AgenticSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {searchHits.length > 0 ? (
           <>
-            <SectionLabel>Matching chats</SectionLabel>
+            <SectionLabel>Matching topics</SectionLabel>
             {searchHits.map((chat) => (
               <ChatRow
                 key={`hit-${chat.id}`}
@@ -312,16 +343,8 @@ export function AgenticSidebar({
             ))}
           </>
         ) : null}
-        <SectionLabel>My chats</SectionLabel>
+        <SectionLabel>Home</SectionLabel>
         <Row to="/workspace" icon={<Home className="size-3.5" />} label="Home · My day" />
-        {unfiled
-          .filter((c) => !q || c.title.toLowerCase().includes(q))
-          .map((chat) => (
-            <ChatRow key={chat.id} chat={chat} icon={<MessageSquare className="size-3.5" />} />
-          ))}
-        {unfiled.length === 0 ? (
-          <p className="px-2 py-1 text-[11px] text-sidebar-foreground/45">Unscoped chats live here.</p>
-        ) : null}
 
         <SectionLabel>Projects</SectionLabel>
         {visibleProjects.length === 0 ? (
@@ -362,8 +385,8 @@ export function AgenticSidebar({
             />
           ))}
 
-        <SectionLabel>Repository</SectionLabel>
-        <Row to="/workspace/repo" icon={<Folder className="size-3.5" />} label="Browse & upload" />
+        <SectionLabel>Public</SectionLabel>
+        <Row to="/workspace/repo" icon={<Folder className="size-3.5" />} label="Browse Public" />
         {rootScopedChats
           .filter((c) => !q || c.title.toLowerCase().includes(q))
           .map((chat) => (
@@ -384,6 +407,41 @@ export function AgenticSidebar({
         </span>
         <span className="truncate text-xs">{data?.me.displayName ?? "You"}</span>
       </div>
+      <Dialog open={topicOpen} onOpenChange={setTopicOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New topic</DialogTitle>
+            <DialogDescription>Every topic belongs to a project. General is the default.</DialogDescription>
+          </DialogHeader>
+          <div className="py-3">
+            <Label htmlFor="new-topic-project">Project</Label>
+            <Select value={topicProjectId || undefined} onValueChange={setTopicProjectId}>
+              <SelectTrigger id="new-topic-project" className="mt-1.5 w-full">
+                <SelectValue placeholder="Choose a project" />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={project.id}>
+                    {project.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setTopicOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!topicProjectId || createTopic.isPending}
+              onClick={() => createTopic.mutate()}
+            >
+              New topic
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </aside>
   );
 }
@@ -426,13 +484,16 @@ function ProjectBlock({ project, chats }: { project: WorkspaceProject; chats: Wo
           ) : null}
         </NavLink>
       </div>
-      {open
-        ? chats.map((chat) => (
+      {open ? (
+        <>
+          <p className="px-8 py-1 text-[11px] leading-snug text-sidebar-foreground/45">{TOPIC_HINT}</p>
+          {chats.map((chat) => (
             <div key={chat.id} className="pl-6">
               <ChatRow chat={chat} icon={<FileText className="size-3.5" />} />
             </div>
-          ))
-        : null}
+          ))}
+        </>
+      ) : null}
     </div>
   );
 }

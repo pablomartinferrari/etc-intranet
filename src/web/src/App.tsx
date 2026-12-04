@@ -69,7 +69,7 @@ const INTRANET_APPS: IntranetApp[] = [
         {
           to: "/workspace",
           title: "Workspace",
-          description: "Your day, shared chats, and the common repository.",
+          description: "Your day, shared topics, and Public files.",
           Icon: LayoutDashboardIcon,
           accent: "border-zinc-900",
         } satisfies IntranetApp,

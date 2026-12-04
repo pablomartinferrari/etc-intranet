@@ -127,6 +127,8 @@ public sealed partial class WorkspaceService : IWorkspaceService
 
     public async Task<WorkspaceSidebarDto> GetSidebarAsync(WorkspaceActor actor, CancellationToken cancellationToken)
     {
+        await GeneralProject.EnsureAsync(_db, actor.Oid, cancellationToken);
+        await GeneralProject.AssignOrphanChatsAsync(_db, actor.Oid, cancellationToken);
         var projects = await ListProjectsAsync(actor, cancellationToken);
         var chats = await VisibleChats(actor, cancellationToken);
         var repo = await _db.AgenticRepoFolders.AsNoTracking().OrderBy(f => f.Path).ToListAsync(cancellationToken);
@@ -164,7 +166,8 @@ public sealed partial class WorkspaceService : IWorkspaceService
             .Select(p => (Project: p, Role: AgenticAccess.ResolveProjectRole(oid, p, member)))
             .Where(x => AgenticRoles.CanView(x.Role))
             .Select(x => ToProjectDto(x.Project, x.Role!))
-            .OrderBy(p => p.Name)
+            .OrderBy(p => p.Name.Equals(GeneralProject.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
@@ -257,9 +260,21 @@ public sealed partial class WorkspaceService : IWorkspaceService
 
     public async Task<WorkspaceChatDto> CreateChatAsync(WorkspaceActor actor, CreateChatRequestDto request, CancellationToken cancellationToken)
     {
-        if (request.ProjectId is { } projectId)
+        Guid projectId;
+        if (!GeneralProject.IsMissing(request.ProjectId))
         {
-            await RequireProject(actor, projectId, view: true, cancellationToken: cancellationToken);
+            await RequireProject(actor, request.ProjectId!.Value, view: true, cancellationToken: cancellationToken);
+            projectId = request.ProjectId.Value;
+        }
+        else if (request.FolderId is not null || request.DocumentId is not null)
+        {
+            projectId = (await GeneralProject.EnsureAsync(_db, actor.Oid, cancellationToken)).Id;
+        }
+        else
+        {
+            throw new AgenticException(
+                "A project is required. Start the topic in a project (for example General).",
+                StatusCodes.Status400BadRequest);
         }
 
         Guid? folderId = request.FolderId;
@@ -283,10 +298,10 @@ public sealed partial class WorkspaceService : IWorkspaceService
         {
             Id = Guid.NewGuid(),
             OwnerOid = actor.Oid,
-            ProjectId = request.ProjectId,
+            ProjectId = projectId,
             FolderId = folderId,
             DocumentId = documentId,
-            Title = string.IsNullOrWhiteSpace(request.Title) ? "New chat" : request.Title.Trim(),
+            Title = string.IsNullOrWhiteSpace(request.Title) ? GeneralProject.DefaultTopicTitle : request.Title.Trim(),
             RealtimeCollaboration = request.RealtimeCollaboration,
             CreatedAt = now,
             UpdatedAt = now,
@@ -311,7 +326,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
         {
             if (!AgenticRoles.CanManage(role))
             {
-                throw new AgenticException("Only the owner can rename this chat.", StatusCodes.Status403Forbidden);
+                throw new AgenticException("Only the owner can rename this topic.", StatusCodes.Status403Forbidden);
             }
 
             chat.Title = NormalizeChatTitle(request.Title);
@@ -321,13 +336,13 @@ public sealed partial class WorkspaceService : IWorkspaceService
         {
             if (request.ProjectId.Value == Guid.Empty)
             {
-                chat.ProjectId = null;
+                throw new AgenticException(
+                    "A topic must belong to a project.",
+                    StatusCodes.Status400BadRequest);
             }
-            else
-            {
-                await RequireProject(actor, request.ProjectId.Value, view: true, cancellationToken: cancellationToken);
-                chat.ProjectId = request.ProjectId;
-            }
+
+            await RequireProject(actor, request.ProjectId.Value, view: true, cancellationToken: cancellationToken);
+            chat.ProjectId = request.ProjectId;
         }
 
         if (request.FolderId.HasValue)
@@ -386,14 +401,14 @@ public sealed partial class WorkspaceService : IWorkspaceService
         var (chat, role) = await RequireChat(actor, chatId, view: true, cancellationToken: cancellationToken);
         if (AgenticRoles.CanManage(role))
         {
-            throw new AgenticException("Owners cannot leave their own chat. Delete it instead.", StatusCodes.Status400BadRequest);
+            throw new AgenticException("Owners cannot leave their own topic. Delete it instead.", StatusCodes.Status400BadRequest);
         }
 
         var oid = EffectiveOid(actor);
         var share = chat.Shares.FirstOrDefault(s =>
                 s.PrincipalType == AgenticRoles.User && AgenticAccess.OidsEqual(s.PrincipalOid, oid))
             ?? throw new AgenticException(
-                "This chat is shared with a group. Ask the owner to remove access.",
+                "This topic is shared with a group. Ask the owner to remove access.",
                 StatusCodes.Status400BadRequest);
         _db.AgenticChatShares.Remove(share);
         await _db.SaveChangesAsync(cancellationToken);
@@ -419,7 +434,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
         var (chat, role) = await RequireChat(actor, chatId, edit: true, cancellationToken: cancellationToken);
         if (!AgenticRoles.CanEdit(role))
         {
-            throw new AgenticException("Viewers can read this chat but cannot send messages.", StatusCodes.Status403Forbidden);
+            throw new AgenticException("Viewers can read this topic but cannot send messages.", StatusCodes.Status403Forbidden);
         }
 
         var trimmed = (text ?? "").Trim();
@@ -441,7 +456,7 @@ public sealed partial class WorkspaceService : IWorkspaceService
         };
         _db.AgenticChatMessages.Add(userMessage);
 
-        if (chat.Title == "New chat")
+        if (GeneralProject.IsDraftTitle(chat.Title))
         {
             chat.Title = trimmed.Length <= 48 ? trimmed : trimmed[..48];
         }

@@ -157,7 +157,7 @@ export function WorkspaceChatPage() {
       <header className="flex items-center justify-between gap-3 px-6 py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-sm font-semibold">{chat?.title ?? "Chat"}</h1>
+            <h1 className="truncate text-sm font-semibold">{chat?.title ?? "Topic"}</h1>
             {chat ? <ChatOverflowMenu chat={chat} /> : null}
             {chat?.visibility === "shared" ? (
               <Badge variant="outline">{chat.realtimeCollaboration ? "Shared" : "Private"}</Badge>
@@ -220,8 +220,8 @@ export function WorkspaceChatPage() {
       <div ref={scroller} className="min-h-0 flex-1 space-y-6 overflow-y-auto py-6">
         {(messagesQuery.data ?? []).length === 0 && !sendMutation.isPending ? (
           <div className="mx-auto max-w-[760px] px-6 text-sm text-muted-foreground">
-            This chat is empty. Ask a question — the assistant uses the attached file (if any), project instructions,
-            and repository search as context.
+            This topic is empty. Ask a question — the assistant uses the attached file (if any), project instructions,
+            and Public search as context.
           </div>
         ) : null}
         {(messagesQuery.data ?? []).map((message) => (
@@ -238,8 +238,8 @@ export function WorkspaceChatPage() {
         disabled={chat?.role === "viewer" || sendMutation.isPending}
         disclaimer={
           capabilitiesQuery.data && !capabilitiesQuery.data.hostedLlmConfigured
-            ? "No language model is configured — answers come from repository search and say so."
-            : "Uses the same language model as Chat at /knowledge. Citations come from the workspace repository."
+            ? "No language model is configured — answers come from Public search and say so."
+            : "Uses the same language model as Chat at /knowledge. Citations come from Public files."
         }
         onSend={(text) => {
           void sendTyping(connectionRef.current, chatId, false);

@@ -105,7 +105,7 @@ export function ChatOverflowMenu({
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={`Chat actions for ${chat.title}`}
+            aria-label={`Topic actions for ${chat.title}`}
             className={cn(
               "shrink-0",
               tone === "sidebar" &&
@@ -163,7 +163,7 @@ export function ChatOverflowMenu({
         <DialogContent>
           <form className="contents" onSubmit={submitRename}>
             <DialogHeader>
-              <DialogTitle>Rename chat</DialogTitle>
+              <DialogTitle>Rename topic</DialogTitle>
             </DialogHeader>
             <div className="py-3">
               <Label htmlFor={`rename-chat-${chat.id}`}>Title</Label>
@@ -198,7 +198,7 @@ export function ChatOverflowMenu({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete “{chat.title}”?</DialogTitle>
+            <DialogTitle>Delete topic “{chat.title}”?</DialogTitle>
             <DialogDescription>This can&apos;t be undone.</DialogDescription>
           </DialogHeader>
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
