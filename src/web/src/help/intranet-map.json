@@ -111,13 +111,13 @@
         "sales home",
         "sales card"
       ],
-      "purpose": "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), Prompt library (shared skills and saved searches), or Audit (CLEATUS write log). This page does not list bids itself.",
+      "purpose": "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), Prompt library (shared skills and saved searches), Prompt test bench (when enabled), or Audit (CLEATUS write log). This page does not list bids itself.",
       "commonQuestions": [
         "Where is Sales?",
         "What is the Sales hub?",
         "How do I get to Bids or Pipeline?"
       ],
-      "fallbackAnswer": "Sales is the hub for Bids, Pipeline, Prompt library, and Audit. From Home open the Sales card, then choose Bids (CLEATUS opportunities), Pipeline (pursuits and close-out), Prompt library (shared skills and saved searches), or Audit (CLEATUS write log). Feature Requests is a separate Home card, with a shortcut from Sales."
+      "fallbackAnswer": "Sales is the hub for Bids, Pipeline, Prompt library, Prompt test bench (when Sales__TestBench__Enabled is on), and Audit. From Home open the Sales card, then choose a child card. Feature Requests is a separate Home card, with a shortcut from Sales."
     },
     {
       "id": "bids",
@@ -193,6 +193,24 @@
       "fallbackAnswer": "Prompt library is under Sales. It lists CLEATUS skills and saved searches, with local tags and run stats. Run a saved search to see matching bids. It is not Bids (recommendations) or Pipeline (pursuits)."
     },
     {
+      "id": "test-bench",
+      "title": "Prompt test bench",
+      "path": "/sales/test-bench",
+      "aliases": [
+        "test bench",
+        "prompt test bench",
+        "search variations",
+        "capture phrasing"
+      ],
+      "purpose": "Try a plain-English capture request against CLEATUS opportunity search. The intranet LLM proposes filter variations; you edit and run them read-only (one page each, limit 50) and compare overlap. CLEATUS recommendations cannot be prompted — they are profile-driven. Off by default; no LLM calls when the flag is off.",
+      "commonQuestions": [
+        "Where is the prompt test bench?",
+        "How do I test a CLEATUS search prompt?",
+        "Can I prompt CLEATUS recommendations?"
+      ],
+      "fallbackAnswer": "Prompt test bench is under Sales when Sales__TestBench__Enabled is on. Type a request, get filter variations, run them against CLEATUS search, and compare results. It does not write to Pipeline. Recommendations on Bids cannot be prompted."
+    },
+    {
       "id": "sales-audit",
       "title": "Sales audit",
       "path": "/sales/audit",
@@ -202,12 +220,12 @@
         "cleatus write",
         "write log"
       ],
-      "purpose": "Log of CLEATUS writes from this intranet (close-out, skills, and saved searches). Shows who, which record, payload summary, and success or failure.",
+      "purpose": "Log of CLEATUS writes from this intranet (close-out, skills, saved searches, and optional test-bench workflow runs). Shows who, which record, payload summary, and success or failure.",
       "commonQuestions": [
         "Where is the sales audit log?",
         "Who closed out a pursuit?"
       ],
-      "fallbackAnswer": "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out, skill, and saved-search writes are recorded."
+      "fallbackAnswer": "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out, skill, saved-search, and optional workflow-run writes are recorded."
     },
     {
       "id": "requests",

@@ -314,6 +314,81 @@ public static class CleatJsonMapper
     public static RecommendationListDto MapOpportunitySearch(JsonElement root, string appBaseUrl) =>
         MapRecommendations(root, appBaseUrl);
 
+    public static TestBenchCreditDto MapCredits(JsonElement root)
+    {
+        var fields = IndexObject(root);
+        return new TestBenchCreditDto
+        {
+            UsedCredits = ReadNumber(fields, "used_credits") ?? 0,
+            TotalCredits = ReadNumber(fields, "total_credits") ?? 0,
+            RemainingCredits = ReadNumber(fields, "remaining_credits") ?? 0,
+            IsOverLimit = ReadBool(fields, "isoverlimit", "is_over_limit") ?? false,
+            EnforcementEnabled = ReadBool(fields, "enforcementenabled", "enforcement_enabled") ?? false,
+        };
+    }
+
+    public static WorkflowListDto MapWorkflows(JsonElement root)
+    {
+        var items = new List<TestBenchWorkflowDto>();
+        foreach (var element in EnumerateItems(root))
+        {
+            var fields = IndexObject(element);
+            var id = ReadString(fields, "id", "workflowid", "workflow_id");
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            items.Add(new TestBenchWorkflowDto
+            {
+                Id = id,
+                Name = ReadString(fields, "name", "title"),
+                Status = ReadString(fields, "status"),
+                TriggerEvent = ReadString(fields, "triggerevent", "trigger_event"),
+                CleatusUrl = ReadString(fields, "viewurl", "view_url"),
+            });
+        }
+
+        return new WorkflowListDto
+        {
+            Items = items,
+            HasMore = ReadBool(IndexObject(root), "hasmore", "has_more") ?? false,
+            NextCursor = ReadString(IndexObject(root), "cursor", "nextcursor", "next_cursor"),
+        };
+    }
+
+    public static TestBenchWorkflowRunDto? TryMapWorkflowRun(JsonElement root)
+    {
+        if (root.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        if (TryGetIgnoreCase(root, "run", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            root = wrapped;
+        }
+
+        var fields = IndexObject(root);
+        var id = ReadString(fields, "id", "runid", "run_id");
+        var status = ReadString(fields, "status");
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(status))
+        {
+            return null;
+        }
+
+        return new TestBenchWorkflowRunDto
+        {
+            Id = id,
+            WorkflowId = ReadString(fields, "workflowid", "workflow_id"),
+            Status = status,
+            Error = ReadString(fields, "error", "message"),
+            CleatusUrl = ReadString(fields, "viewurl", "view_url"),
+            StartedAt = ReadString(fields, "startedat", "started_at"),
+            CompletedAt = ReadString(fields, "completedat", "completed_at"),
+        };
+    }
+
     public static IReadOnlyList<PipelineColumnDto> MapPipelineColumns(JsonElement root)
     {
         var columns = new List<PipelineColumnDto>();

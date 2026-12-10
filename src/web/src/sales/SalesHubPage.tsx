@@ -1,4 +1,5 @@
-import { BookOpenIcon, BriefcaseIcon, Building2Icon, ClipboardListIcon, InboxIcon, TrendingUpIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpenIcon, BriefcaseIcon, Building2Icon, ClipboardListIcon, FlaskConicalIcon, InboxIcon, TrendingUpIcon } from "lucide-react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { BrandBar, SignOutButton } from "@/components/brand-bar";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CleatusKeyBanner } from "../cleatus/CleatusKeyBanner";
 import { RequireAuth } from "../multifamily-lbp/auth/RequireAuth";
 import { PageExplainer } from "./PageExplainer";
+import { fetchTestBenchConfig } from "../cleatus/api/cleat";
 
 const SALES_APPS: IntranetApp[] = [
   {
@@ -41,6 +43,41 @@ const SALES_APPS: IntranetApp[] = [
 ];
 
 function SalesHubPage() {
+  const [testBench, setTestBench] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchTestBenchConfig()
+      .then((config) => {
+        if (!cancelled) {
+          setTestBench(Boolean(config?.enabled));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTestBench(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const apps: IntranetApp[] = [
+    ...SALES_APPS.slice(0, 3),
+    ...(testBench
+      ? [
+          {
+            to: "/sales/test-bench",
+            title: "Prompt test bench",
+            description: "Try capture phrasing against CLEATUS search.",
+            Icon: FlaskConicalIcon,
+            accent: "border-cyan-500",
+          } satisfies IntranetApp,
+        ]
+      : []),
+    SALES_APPS[3],
+  ];
+
   return (
     <div className="flex min-h-svh flex-col bg-muted/40">
       <BrandBar actions={<SignOutButton outlineOnBlack />} />
@@ -51,7 +88,10 @@ function SalesHubPage() {
             <BriefcaseIcon className="size-7" />
             <div>
               <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Sales</h1>
-              <p className="text-sm text-muted-foreground">Bids, pipeline, and prompt library.</p>
+              <p className="text-sm text-muted-foreground">
+                Bids, pipeline, and prompt library
+                {testBench ? ", plus prompt test bench" : ""}.
+              </p>
             </div>
           </div>
           <Button variant="outline" asChild>
@@ -68,12 +108,13 @@ function SalesHubPage() {
           <p>
             This is the sales home. Pick Bids (recommended government opportunities
             from CLEATUS), Pipeline (deals ETC is pursuing, plus close-out), or
-            Prompt library (shared skills and saved searches). Add a request from
-            Feature Requests on Home so it can cover Chat, Lead, Sales, General,
-            or another topic.
+            Prompt library (shared skills and saved searches)
+            {testBench ? ", or Prompt test bench (try capture phrasing)" : ""}.
+            Add a request from Feature Requests on Home so it can cover Chat, Lead,
+            Sales, General, or another topic.
           </p>
         </PageExplainer>
-        <IntranetAppGrid apps={SALES_APPS} />
+        <IntranetAppGrid apps={apps} />
       </main>
     </div>
   );

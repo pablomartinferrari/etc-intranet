@@ -1,10 +1,11 @@
-import { BookOpenIcon, Building2Icon, TrendingUpIcon } from "lucide-react";
+import { BookOpenIcon, Building2Icon, FlaskConicalIcon, TrendingUpIcon } from "lucide-react";
 
 import { RequireAuth } from "../multifamily-lbp/auth/RequireAuth";
 import { CleatusChrome } from "./CleatusChrome";
 import { OpportunitiesPage } from "./pages/OpportunitiesPage";
 import { PipelinePage } from "./pages/PipelinePage";
 import { PromptLibraryPage } from "./pages/PromptLibraryPage";
+import { TestBenchPage } from "./pages/TestBenchPage";
 
 export function CleatusOpportunitiesRoute(): React.JSX.Element {
   return (
@@ -29,6 +30,20 @@ export function CleatusPipelineRoute(): React.JSX.Element {
         icon={<TrendingUpIcon className="size-7" />}
       >
         <PipelinePage />
+      </CleatusChrome>
+    </RequireAuth>
+  );
+}
+
+export function CleatusTestBenchRoute(): React.JSX.Element {
+  return (
+    <RequireAuth>
+      <CleatusChrome
+        title="Prompt test bench"
+        subtitle="Try capture phrasing against CLEATUS search — read-only, flag-gated"
+        icon={<FlaskConicalIcon className="size-7" />}
+      >
+        <TestBenchPage />
       </CleatusChrome>
     </RequireAuth>
   );

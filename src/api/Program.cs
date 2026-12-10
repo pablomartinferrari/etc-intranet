@@ -5,6 +5,7 @@ using Intranet.Api.Data.Entities;
 using Intranet.Api.FeatureRequests;
 using Intranet.Api.Help;
 using Intranet.Api.KnowledgeBase;
+using Intranet.Api.KnowledgeBase.Services;
 using Intranet.Api.MultifamilyLbp;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -58,6 +59,7 @@ builder.Services.AddHttpClient<CleatClient>((sp, client) =>
 builder.Services.AddScoped<SalesAuditService>();
 builder.Services.AddScoped<PipelineService>();
 builder.Services.AddScoped<PromptLibraryService>();
+builder.Services.AddScoped<TestBenchService>();
 builder.Services.AddScoped<IFeatureRequestLlm, OllamaFeatureRequestLlm>();
 builder.Services.Configure<FeatureRequestOptions>(
     builder.Configuration.GetSection(FeatureRequestOptions.SectionName));
@@ -507,6 +509,71 @@ app.MapGet("/api/cleat/saved-searches/{id}/run", async (
     return await MapPromptLibraryCall(() => prompts.RunSavedSearchAsync(id, cursor, user, cancellationToken));
 }).RequireAuthorization(SalesRoles.PolicyRead);
 
+app.MapGet("/api/cleat/test-bench", async (
+    TestBenchService bench,
+    ClaimsPrincipal user) =>
+{
+    return await MapTestBenchCall(() => Task.FromResult(bench.GetConfig(user)));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/test-bench/propose", async (
+    TestBenchProposeRequest request,
+    TestBenchService bench,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.ProposeAsync(request, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/test-bench/run", async (
+    TestBenchRunRequest request,
+    TestBenchService bench,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.RunAsync(request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/test-bench/save-search", async (
+    SavedSearchWriteRequest request,
+    TestBenchService bench,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.SaveAsSavedSearchAsync(request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/test-bench/credits", async (
+    TestBenchService bench,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.GetCreditsAsync(cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/test-bench/workflows", async (
+    TestBenchService bench,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.ListWorkflowsAsync(cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/test-bench/workflows/{id}/run", async (
+    string id,
+    TestBenchWorkflowRunRequest request,
+    TestBenchService bench,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.RunWorkflowAsync(id, request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/test-bench/workflows/runs/{runId}", async (
+    string runId,
+    TestBenchService bench,
+    CancellationToken cancellationToken) =>
+{
+    return await MapTestBenchCall(() => bench.GetWorkflowRunAsync(runId, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
 app.MapPost("/api/feature-requests", async (
     CreateFeatureRequestBody body,
     FeatureRequestService features,
@@ -640,6 +707,39 @@ app.MapGet("/api/me", [Authorize] (ClaimsPrincipal user) =>
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+static async Task<IResult> MapTestBenchCall<T>(Func<Task<T>> action)
+{
+    try
+    {
+        var result = await action();
+        return result is IResult http ? http : Results.Ok(result);
+    }
+    catch (Exception ex)
+    {
+        return MapTestBenchError(ex);
+    }
+}
+
+static IResult MapTestBenchError(Exception ex) => ex switch
+{
+    TestBenchDisabledException or TestBenchWorkflowsDisabledException => Results.Json(
+        new CleatErrorResponse { Error = "not_found", Message = ex.Message },
+        statusCode: StatusCodes.Status404NotFound),
+    ChatUnavailableException unavailable => Results.Json(
+        new CleatErrorResponse { Error = "llm_unavailable", Message = unavailable.Message },
+        statusCode: StatusCodes.Status503ServiceUnavailable),
+    PromptLibraryForbiddenException forbidden => Results.Json(
+        new CleatErrorResponse { Error = "forbidden", Message = forbidden.Message },
+        statusCode: StatusCodes.Status403Forbidden),
+    ArgumentException argument => Results.Json(
+        new CleatErrorResponse { Error = "invalid_test_bench", Message = argument.Message },
+        statusCode: StatusCodes.Status400BadRequest),
+    _ when ex is CleatNotConfiguredException or CleatUpstreamException => MapCleatError(ex),
+    _ => Results.Json(
+        new CleatErrorResponse { Error = "cleat_upstream_error", Message = "Request failed." },
+        statusCode: StatusCodes.Status502BadGateway),
+};
 
 static async Task<IResult> MapPromptLibraryCall<T>(Func<Task<T>> action)
 {

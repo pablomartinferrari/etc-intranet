@@ -306,19 +306,20 @@ Azure promotion: [docs/knowledge-base-azure.md](docs/knowledge-base-azure.md)
 
 ### CLEATUS opportunities and pipeline
 
-Signed-in Home shows three **Applications** cards, in this order: **Chat**, **Lead**, and **Sales**. Home copy stays plain (no CLEATUS, SAM.gov, or SLED). **Sales** opens a hub with **Bids**, **Pipeline**, **Prompt library**, and **Audit**.
+Signed-in Home shows three **Applications** cards, in this order: **Chat**, **Lead**, and **Sales**. Home copy stays plain (no CLEATUS, SAM.gov, or SLED). **Sales** opens a hub with **Bids**, **Pipeline**, **Prompt library**, and **Audit**. When `Sales__TestBench__Enabled` is true, a **Prompt test bench** card is also shown.
 
-Staff open Bids, Pipeline, and Prompt library from `/sales` (after Entra sign-in) to review CLEATUS-recommended SAM.gov/SLED bids, the live pursuit pipeline, and shared skills/saved searches without opening CLEATUS first. Page-load fetch only; no webhooks; no API key in the repo. Win/loss/drop **reasons live in Postgres**, not in CLEATUS. Prompt text and search filters stay in CLEATUS; tags, description, min score, and run stats stay in `SalesPromptMetas`.
+Staff open Bids, Pipeline, and Prompt library from `/sales` (after Entra sign-in) to review CLEATUS-recommended SAM.gov/SLED bids, the live pursuit pipeline, and shared skills/saved searches without opening CLEATUS first. Page-load fetch only; no webhooks; no API key in the repo. Win/loss/drop **reasons live in Postgres**, not in CLEATUS. Prompt text and search filters stay in CLEATUS; tags, description, min score, and run stats stay in `SalesPromptMetas`. The prompt test bench (off by default) proposes search-filter variations with the intranet LLM and runs them read-only against GET `/v1/opportunities/search`.
 
 Sales, Bids, Pipeline, and Prompt library each have a short explainer (what the page is and which data lives in CLEATUS vs intranet Postgres). **Request a change** lives on Home so staff can file notes for Chat, Lead, Sales, or General. Notes are structured with the Knowledge Base Ollama model when it is up, otherwise saved as written. After a successful save, the API texts Pablo when Twilio SMS is configured. Review the queue at `/requests` (also `/sales/requests`).
 
 | Route | Purpose |
 |-------|---------|
-| `/sales` | Sales hub — Bids, Pipeline, Prompt library, and Audit cards, plus a Requests link |
+| `/sales` | Sales hub — Bids, Pipeline, Prompt library, Audit, and Prompt test bench (when enabled) |
 | `/requests` | Feature notes from Home (Chat / Lead / Sales / General) and older Sales/Bids/Pipeline tickets |
 | `/sales/requests` | Same queue as `/requests` |
 | `/sales/audit` | CLEATUS write audit log (close-out, skills, saved searches) |
 | `/sales/prompts` | Prompt library — CLEATUS skills and saved searches, local tags/stats, run search |
+| `/sales/test-bench` | Prompt test bench — propose/edit/run search-filter variations (flag-gated; 404 when off) |
 | `/opportunities` | Recommended bids table + match-score filter, Load more, detail drawer |
 | `/pipeline` | Pursued / won / lost list, needs close-out, CLEATUS retry, close-out form |
 
@@ -368,7 +369,11 @@ App roles **Sales.Read** and **Sales.Write** are declared for the API app regist
 
 | Setting | Purpose |
 |---------|---------|
-| `Sales__EnforceRoles` | Default **false**. While false, every signed-in user keeps current Sales access. When true, Bids/Pipeline/Prompt library reads need Sales.Read or Sales.Write; close-out, audit, and creating prompts need Sales.Write. Owners can still edit or delete their own skills/saved searches with only Sales.Read. |
+| `Sales__EnforceRoles` | Default **false**. While false, every signed-in user keeps current Sales access. When true, Bids/Pipeline/Prompt library/test-bench reads need Sales.Read or Sales.Write; close-out, audit, and creating prompts need Sales.Write. Owners can still edit or delete their own skills/saved searches with only Sales.Read. |
+| `Sales__TestBench__Enabled` | Default **false**. When false, `/sales/test-bench` and `/api/cleat/test-bench*` return 404, the hub card is hidden, and no LLM calls run. Flip only after AI spend is approved. |
+| `Sales__TestBench__WorkflowsEnabled` | Default **false**. Optional CLEATUS workflow runs (`POST /v1/workflows/{id}/run`) that spend credits. Requires the bench flag too. Shows credit balance and asks for confirmation. |
+| `Sales__TestBench__DefaultVariationCount` | Default **3**. How many filter variations the LLM should propose. |
+| `Sales__TestBench__MaxVariationCount` | Default **5** (clamped 1–5). |
 
 Do not flip the flag until the roles exist on the API app and are assigned to the people who should keep access.
 
@@ -553,6 +558,14 @@ Roughly **$20–35/month** (B1 App Service + B1ms PostgreSQL, no App Insights/Lo
 | `DELETE /api/cleat/saved-searches/{id}` | Delete saved search in CLEATUS and local metadata. Owner or Sales.Write when enforced. |
 | `POST /api/cleat/saved-searches/{id}/duplicate` | Copy a saved search with alerts off. Sales.Write when enforced. |
 | `GET /api/cleat/saved-searches/{id}/run` | GET `/v1/opportunities/search` using stored filters plus local `min_score`. Records run stats. Sales.Read when enforced. |
+| `GET /api/cleat/test-bench` | Test-bench config. **404** when `Sales__TestBench__Enabled` is false. Sales.Read when enforced. |
+| `POST /api/cleat/test-bench/propose` | Intranet LLM → 3–5 validated CLEATUS search-filter variations. 404 when the bench is off (no LLM call). |
+| `POST /api/cleat/test-bench/run` | Run each variation (one page, limit 50) with the Phase 1 cache/backoff. Logs the run to `SalesTestBenchRuns`. 404 when off. |
+| `POST /api/cleat/test-bench/save-search` | Save a variation as a shared saved search (email alerts off; min_score local). 404 when off. |
+| `GET /api/cleat/test-bench/credits` | GET `/v1/credits`. **404** unless `Sales__TestBench__WorkflowsEnabled` is true. |
+| `GET /api/cleat/test-bench/workflows` | List CLEATUS workflows. 404 unless workflows are enabled. |
+| `POST /api/cleat/test-bench/workflows/{id}/run` | Run a workflow against a selected opportunity after confirm. Audits the write. 404 unless workflows are enabled. |
+| `GET /api/cleat/test-bench/workflows/runs/{runId}` | Workflow run status + Open in CLEATUS `view_url`. No output payload. |
 | `POST /api/feature-requests` | Capture a change request from Home (Chat / Lead / Sales / General). Structures via Knowledge Base Ollama when available; otherwise a deterministic fallback. Always persists to `FeatureRequests`. After a successful save, texts Pablo via Twilio when `FeatureRequests__Sms__*` is configured; SMS failure is logged and does not fail the request. Requires Entra. |
 | `GET /api/feature-requests` | List feature requests, newest first. Requires Entra. |
 | `PATCH /api/feature-requests/{id}` | Set status to `new`, `planned`, or `done`. Requires Entra. |
