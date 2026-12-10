@@ -314,11 +314,12 @@ Sales, Bids, and Pipeline each have a short explainer (what the page is and whic
 
 | Route | Purpose |
 |-------|---------|
-| `/sales` | Sales hub — Bids and Pipeline cards, plus a Requests link |
+| `/sales` | Sales hub — Bids, Pipeline, and Audit cards, plus a Requests link |
 | `/requests` | Feature notes from Home (Chat / Lead / Sales / General) and older Sales/Bids/Pipeline tickets |
 | `/sales/requests` | Same queue as `/requests` |
-| `/opportunities` | Recommended bids table + detail drawer |
-| `/pipeline` | Pursued / won / lost list, needs close-out, close-out form |
+| `/sales/audit` | CLEATUS write audit log (close-out today) |
+| `/opportunities` | Recommended bids table + match-score filter, Load more, detail drawer |
+| `/pipeline` | Pursued / won / lost list, needs close-out, CLEATUS retry, close-out form |
 
 The API compiles and runs **without** a CLEATUS key. Home works as before. Opportunities and Pipeline call CLEATUS on load and show “Add Cleat__ApiKey” (HTTP 503) until a key is configured. Close-out with a missing key saves the reason locally, returns 503, and does not pretend CLEATUS was updated.
 
@@ -358,7 +359,17 @@ az webapp config appsettings set `
   --settings Cleat__ApiKey="@Microsoft.KeyVault(SecretUri=https://<key-vault-name>.vault.azure.net/secrets/Cleat--ApiKey/)"
 ```
 
-`Cleat:BaseUrl` defaults to `https://api.cleat.ai` and does not need to be set. Cleat routes use the same Entra authorization as other intranet APIs.
+`Cleat:BaseUrl` defaults to `https://api.cleat.ai` and does not need to be set.
+
+#### Sales Entra roles
+
+App roles **Sales.Read** and **Sales.Write** are declared for the API app registration (see [docs/sales-entra-roles.md](docs/sales-entra-roles.md)). Assign them in Entra, then set `Sales__EnforceRoles=true`.
+
+| Setting | Purpose |
+|---------|---------|
+| `Sales__EnforceRoles` | Default **false**. While false, every signed-in user keeps current Sales access. When true, Bids/Pipeline reads need Sales.Read or Sales.Write; close-out, audit, and future pipeline writes need Sales.Write. |
+
+Do not flip the flag until the roles exist on the API app and are assigned to the people who should keep access.
 
 #### Feature request approval workflow
 
@@ -524,10 +535,12 @@ Roughly **$20–35/month** (B1 App Service + B1ms PostgreSQL, no App Insights/Lo
 | `GET /api/status` | Service + database status (requires Entra token) |
 | `GET /api/messages` | Sample messages from PostgreSQL (requires Entra token) |
 | `GET /api/me` | Signed-in user claims from Entra token |
-| `GET /api/cleat/recommendations` | CLEATUS recommended bids (optional `minScore`, default 80). Missing `Cleat__ApiKey` returns **503** `{ error: "cleat_api_key_missing" }`. Requires Entra. |
-| `GET /api/cleat/opportunities/{id}` | Opportunity detail from CLEATUS. Same missing-key 503. Requires Entra. |
-| `GET /api/cleat/pipeline` | Pipeline dashboard (active / won / archived) plus local close-out reasons. Same missing-key 503. Requires Entra. |
-| `POST /api/cleat/pursuits/{id}/close-out` | Save win/loss/drop reason in `PursuitCloseouts`, then PATCH CLEATUS (`column_id` Won/Lost or `archived`). Failed CLEATUS write keeps the local reason and returns 503/502 with `cleatusUpdated: false`. Requires Entra. |
+| `GET /api/cleat/recommendations` | CLEATUS recommended bids (optional `minScore` default 80, `limit`, `cursor`). Missing `Cleat__ApiKey` returns **503** `{ error: "cleat_api_key_missing" }`. Expired key returns `{ error: "api_key_expired" }`. Requires Entra; Sales.Read when `Sales__EnforceRoles` is true. |
+| `GET /api/cleat/opportunities/{id}` | Opportunity detail from CLEATUS. Same missing-key 503. Requires Entra; Sales.Read when enforced. |
+| `GET /api/cleat/status` | CLEATUS key configured / expiry warning (from GET /v1/security/settings when the key is Owner/Admin). Sales.Read when enforced. |
+| `GET /api/cleat/pipeline` | Pipeline dashboard (active / won / archived) plus local close-out reasons and CLEATUS retry rows. Same missing-key 503. Sales.Read when enforced. |
+| `POST /api/cleat/pursuits/{id}/close-out` | Save win/loss/drop reason in `PursuitCloseouts` + history, look up Won/Lost `column_id` via GET /v1/pipeline/columns, then PATCH CLEATUS. Failed CLEATUS write keeps the local reason, writes `SalesAuditLogs`, and returns 503/502 with `cleatusUpdated: false`. Sales.Write when enforced. |
+| `GET /api/cleat/audit` | Newest-first CLEATUS write audit log. Sales.Write when enforced. |
 | `POST /api/feature-requests` | Capture a change request from Home (Chat / Lead / Sales / General). Structures via Knowledge Base Ollama when available; otherwise a deterministic fallback. Always persists to `FeatureRequests`. After a successful save, texts Pablo via Twilio when `FeatureRequests__Sms__*` is configured; SMS failure is logged and does not fail the request. Requires Entra. |
 | `GET /api/feature-requests` | List feature requests, newest first. Requires Entra. |
 | `PATCH /api/feature-requests/{id}` | Set status to `new`, `planned`, or `done`. Requires Entra. |

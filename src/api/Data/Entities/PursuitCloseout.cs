@@ -19,4 +19,12 @@ public class PursuitCloseout
     public DateTimeOffset UpdatedAt { get; set; }
 
     public DateTimeOffset? CleatusSyncedAt { get; set; }
+
+    public string? ClosedByUserId { get; set; }
+
+    public string? ClosedByName { get; set; }
+
+    public string? ClosedByEmail { get; set; }
+
+    public DateTimeOffset? ClosedAt { get; set; }
 }

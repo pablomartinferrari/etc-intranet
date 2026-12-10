@@ -11,6 +11,10 @@ public class IntranetDbContext(DbContextOptions<IntranetDbContext> options) : Db
 
     public DbSet<PursuitCloseout> PursuitCloseouts => Set<PursuitCloseout>();
 
+    public DbSet<PursuitCloseoutHistory> PursuitCloseoutHistories => Set<PursuitCloseoutHistory>();
+
+    public DbSet<SalesAuditLog> SalesAuditLogs => Set<SalesAuditLog>();
+
     public DbSet<FeatureRequest> FeatureRequests => Set<FeatureRequest>();
 
     public DbSet<AgentSource> AgentSources => Set<AgentSource>();
@@ -55,8 +59,41 @@ public class IntranetDbContext(DbContextOptions<IntranetDbContext> options) : Db
             entity.Property(e => e.Outcome).HasMaxLength(32);
             entity.Property(e => e.ReasonCode).HasMaxLength(64);
             entity.Property(e => e.Note).HasMaxLength(2000);
+            entity.Property(e => e.ClosedByUserId).HasMaxLength(64);
+            entity.Property(e => e.ClosedByName).HasMaxLength(200);
+            entity.Property(e => e.ClosedByEmail).HasMaxLength(320);
             entity.HasIndex(e => e.PursuitId).IsUnique();
             entity.HasIndex(e => e.UpdatedAt);
+        });
+
+        modelBuilder.Entity<PursuitCloseoutHistory>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.PursuitId).HasMaxLength(200);
+            entity.Property(e => e.OpportunityId).HasMaxLength(200);
+            entity.Property(e => e.Outcome).HasMaxLength(32);
+            entity.Property(e => e.ReasonCode).HasMaxLength(64);
+            entity.Property(e => e.Note).HasMaxLength(2000);
+            entity.Property(e => e.ClosedByUserId).HasMaxLength(64);
+            entity.Property(e => e.ClosedByName).HasMaxLength(200);
+            entity.Property(e => e.ClosedByEmail).HasMaxLength(320);
+            entity.Property(e => e.CleatusError).HasMaxLength(500);
+            entity.HasIndex(e => e.PursuitId);
+            entity.HasIndex(e => e.ClosedAt);
+        });
+
+        modelBuilder.Entity<SalesAuditLog>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).HasMaxLength(64);
+            entity.Property(e => e.UserName).HasMaxLength(200);
+            entity.Property(e => e.UserEmail).HasMaxLength(320);
+            entity.Property(e => e.Action).HasMaxLength(64);
+            entity.Property(e => e.EntityType).HasMaxLength(64);
+            entity.Property(e => e.EntityId).HasMaxLength(200);
+            entity.Property(e => e.PayloadSummary).HasMaxLength(500);
+            entity.HasIndex(e => e.Timestamp);
+            entity.HasIndex(e => new { e.EntityType, e.EntityId });
         });
 
         modelBuilder.Entity<FeatureRequest>(entity =>

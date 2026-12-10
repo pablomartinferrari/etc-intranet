@@ -12,8 +12,8 @@ public sealed class CleatOptions
     public string BaseUrl { get; set; } = "https://api.cleat.ai";
 
     /// <summary>
-    /// CLEATUS web app origin used to build "Open in CLEATUS" links.
-    /// Public OpenAPI response schemas do not document a permalink field.
+    /// CLEATUS web app origin used to build "Open in CLEATUS" links when
+    /// <c>view_url</c> / <c>pursuit_view_url</c> are missing from a response.
     /// </summary>
     public string AppBaseUrl { get; set; } = "https://www.cleat.ai";
 

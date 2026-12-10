@@ -287,6 +287,7 @@ public class HelpAskServiceTests
             "/sales",
             "/opportunities",
             "/pipeline",
+            "/sales/audit",
             "/requests",
             "/sales/requests",
             "/knowledge/sources",

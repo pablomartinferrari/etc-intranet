@@ -13,6 +13,7 @@ import {
   CleatusOpportunitiesRoute,
   CleatusPipelineRoute,
 } from "./cleatus/CleatusRoutes";
+import { SalesAuditRoute } from "./sales/SalesAuditPage";
 import { FeatureRequestsRoute } from "./sales/FeatureRequestsPage";
 import { SalesHubRoute } from "./sales/SalesHubPage";
 import { ApiAuthBridge } from "./multifamily-lbp/api/ApiAuthBridge";
@@ -246,6 +247,7 @@ export default function App() {
                 <Route path="/sales" element={<SalesHubRoute />} />
                 <Route path="/requests" element={<FeatureRequestsRoute />} />
                 <Route path="/sales/requests" element={<FeatureRequestsRoute />} />
+                <Route path="/sales/audit" element={<SalesAuditRoute />} />
                 <Route path="/opportunities" element={<CleatusOpportunitiesRoute />} />
                 <Route path="/pipeline" element={<CleatusPipelineRoute />} />
                 <Route path="/*" element={<MultifamilyRoutes />} />

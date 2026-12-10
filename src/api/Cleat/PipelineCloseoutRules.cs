@@ -11,7 +11,9 @@ public static class PipelineCloseoutRules
             return true;
         }
 
-        return IsWonOrLost(pursuit.Phase) || IsWonOrLost(pursuit.ColumnTitle);
+        return IsWonOrLost(pursuit.Phase)
+            || IsWonOrLost(pursuit.ColumnTitle)
+            || IsWonOrLost(pursuit.Outcome);
     }
 
     public static (bool NeedsCloseOut, IReadOnlyList<string> Reasons) Evaluate(

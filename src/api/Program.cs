@@ -31,7 +31,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddMicrosoftIdentityWebApi(builder.Configuration.GetSection("AzureAd"))
     .EnableTokenAcquisitionToCallDownstreamApi()
     .AddInMemoryTokenCaches();
-builder.Services.AddAuthorization();
+builder.Services.Configure<SalesOptions>(builder.Configuration.GetSection(SalesOptions.SectionName));
+builder.Services.AddSingleton<IAuthorizationHandler, SalesAccessHandler>();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(SalesRoles.PolicyRead, policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(new SalesAccessRequirement(write: false));
+    });
+    options.AddPolicy(SalesRoles.PolicyWrite, policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(new SalesAccessRequirement(write: true));
+    });
+});
 builder.Services.AddMemoryCache();
 builder.Services.Configure<CleatOptions>(builder.Configuration.GetSection(CleatOptions.SectionName));
 builder.Services.AddHttpClient<CleatClient>((sp, client) =>
@@ -41,6 +55,7 @@ builder.Services.AddHttpClient<CleatClient>((sp, client) =>
     client.BaseAddress = new Uri(origin + "/");
     client.Timeout = TimeSpan.FromSeconds(30);
 });
+builder.Services.AddScoped<SalesAuditService>();
 builder.Services.AddScoped<PipelineService>();
 builder.Services.AddScoped<IFeatureRequestLlm, OllamaFeatureRequestLlm>();
 builder.Services.Configure<FeatureRequestOptions>(
@@ -230,20 +245,21 @@ app.MapGet("/api/cleat/recommendations", async (
     CleatClient cleat,
     CancellationToken cancellationToken,
     double? minScore,
-    int? limit) =>
+    int? limit,
+    string? cursor) =>
 {
     try
     {
         var score = minScore is null ? 80 : Math.Clamp(minScore.Value, 0, 100);
         var pageSize = limit is null ? 20 : Math.Clamp(limit.Value, 1, 100);
-        var result = await cleat.GetRecommendationsAsync(score, pageSize, cancellationToken);
+        var result = await cleat.GetRecommendationsAsync(score, pageSize, cursor, cancellationToken);
         return Results.Ok(result);
     }
     catch (Exception ex) when (ex is CleatNotConfiguredException or CleatUpstreamException)
     {
         return MapCleatError(ex);
     }
-}).RequireAuthorization();
+}).RequireAuthorization(SalesRoles.PolicyRead);
 
 app.MapGet("/api/cleat/opportunities/{id}", async (
     string id,
@@ -278,7 +294,31 @@ app.MapGet("/api/cleat/opportunities/{id}", async (
     {
         return MapCleatError(ex);
     }
-}).RequireAuthorization();
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/status", async (
+    CleatClient cleat,
+    CancellationToken cancellationToken) =>
+{
+    try
+    {
+        var status = await cleat.GetKeyStatusAsync(cancellationToken);
+        return Results.Ok(status);
+    }
+    catch (Exception ex) when (ex is CleatNotConfiguredException or CleatUpstreamException)
+    {
+        return MapCleatError(ex);
+    }
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/audit", async (
+    SalesAuditService audit,
+    CancellationToken cancellationToken,
+    int? limit) =>
+{
+    var items = await audit.ListAsync(limit ?? 50, cancellationToken);
+    return Results.Ok(new { items });
+}).RequireAuthorization(SalesRoles.PolicyWrite);
 
 app.MapGet("/api/cleat/pipeline", async (
     PipelineService pipeline,
@@ -293,12 +333,13 @@ app.MapGet("/api/cleat/pipeline", async (
     {
         return MapCleatError(ex);
     }
-}).RequireAuthorization();
+}).RequireAuthorization(SalesRoles.PolicyRead);
 
 app.MapPost("/api/cleat/pursuits/{id}/close-out", async (
     string id,
     CloseoutRequest request,
     PipelineService pipeline,
+    ClaimsPrincipal user,
     CancellationToken cancellationToken) =>
 {
     if (!CleatClient.IsValidOpportunityId(id))
@@ -314,7 +355,11 @@ app.MapPost("/api/cleat/pursuits/{id}/close-out", async (
 
     try
     {
-        var result = await pipeline.CloseOutAsync(id, request, cancellationToken);
+        var result = await pipeline.CloseOutAsync(
+            id,
+            request,
+            FeatureRequestActor.FromUser(user),
+            cancellationToken);
         if (result.CleatusUpdated)
         {
             return Results.Ok(result);
@@ -337,7 +382,7 @@ app.MapPost("/api/cleat/pursuits/{id}/close-out", async (
     {
         return MapCleatError(ex);
     }
-}).RequireAuthorization();
+}).RequireAuthorization(SalesRoles.PolicyWrite);
 
 app.MapPost("/api/feature-requests", async (
     CreateFeatureRequestBody body,

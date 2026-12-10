@@ -3,6 +3,7 @@ import type { PipelineItem } from "./api/cleat";
 export type PipelinePhaseFilter =
   | "all"
   | "needs"
+  | "retry"
   | "triage"
   | "preparing"
   | "submitted"
@@ -29,7 +30,8 @@ export function normalizePipelineStage(value: string | null | undefined): string
 export function pipelineStage(item: PipelineItem): string | null {
   return (
     normalizePipelineStage(item.pursuit.phase) ??
-    normalizePipelineStage(item.pursuit.columnTitle)
+    normalizePipelineStage(item.pursuit.columnTitle) ??
+    normalizePipelineStage(item.pursuit.outcome)
   );
 }
 
@@ -56,6 +58,9 @@ export function matchesPipelineFilter(
   if (filter === "needs") {
     return item.needsCloseOut;
   }
+  if (filter === "retry") {
+    return Boolean(item.closeout && !item.closeout.cleatusSyncedAt);
+  }
   return pipelineBucket(item) === filter;
 }
 
@@ -73,6 +78,8 @@ export function pipelineFilterHeading(filter: string, count: number): string {
   switch (filter) {
     case "needs":
       return `Needs close-out (${count})`;
+    case "retry":
+      return `CLEATUS retry (${count})`;
     case "triage":
       return `Triage (${count})`;
     case "preparing":

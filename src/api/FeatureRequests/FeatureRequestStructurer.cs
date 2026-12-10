@@ -16,7 +16,7 @@ public static class FeatureRequestStructurer
             "Lead inspection at /lead-inspection. XRF readings, grids, SharePoint import, and reports. " +
             "Job deep links live under /jobs/{jobId}/multifamily-lbp. Do not invent CLEATUS APIs for this area.",
         ["sales"] =
-            "Sales hub at /sales. Staff pick Bids (/opportunities, CLEATUS recommendations) or Pipeline (/pipeline, pursuits plus close-out). " +
+            "Sales hub at /sales. Staff pick Bids (/opportunities, CLEATUS recommendations), Pipeline (/pipeline, pursuits plus close-out), or Audit (/sales/audit). " +
             "This page has no CLEATUS list. Feature notes persist via POST /api/feature-requests into IntranetDb.FeatureRequests.",
         ["general"] =
             "Intranet-wide or unspecified area. Home at /. Apps: Chat (/knowledge), Lead (/lead-inspection), Sales (/sales), Feature Requests (/requests). " +
@@ -26,14 +26,14 @@ public static class FeatureRequestStructurer
             "Feature notes persist via POST /api/feature-requests into IntranetDb.FeatureRequests. " +
             "Do not invent CLEATUS or lead-inspection APIs unless the note clearly needs them.",
         ["opportunities"] =
-            "Bids at /opportunities. Live CLEATUS list from GET /api/cleat/recommendations?minScore=80 (default). " +
+            "Bids at /opportunities. Live CLEATUS list from GET /api/cleat/recommendations?minScore=80 (default; also 50/60/70/90) with optional cursor paging. " +
             "Detail from GET /api/cleat/opportunities/{id}. Rows are not stored in IntranetDb. " +
-            "Missing Cleat__ApiKey returns HTTP 503 with a setup message. Open in CLEATUS is an external link.",
+            "Missing Cleat__ApiKey returns HTTP 503 with a setup message. Open in CLEATUS uses view_url when CLEATUS sends it.",
         ["pipeline"] =
             "Pipeline at /pipeline. Pursuits from GET /api/cleat/pipeline (triage / preparing / submitted / won / lost / archived). " +
             "Needs close-out means overdue: past deadline, or no deadline on file. " +
-            "Close-out POST /api/cleat/pursuits/{id}/close-out writes the reason to IntranetDb.PursuitCloseouts (Postgres); " +
-            "CLEATUS only receives a board column_id (Won/Lost) or archived change.",
+            "Close-out POST /api/cleat/pursuits/{id}/close-out writes the reason to IntranetDb.PursuitCloseouts and PursuitCloseoutHistories; " +
+            "CLEATUS receives column_id looked up from GET /v1/pipeline/columns (Won/Lost) or archived. Failed writes stay local for retry and log to SalesAuditLogs.",
     };
 
     public static string SystemPrompt { get; } =
