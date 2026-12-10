@@ -306,18 +306,19 @@ Azure promotion: [docs/knowledge-base-azure.md](docs/knowledge-base-azure.md)
 
 ### CLEATUS opportunities and pipeline
 
-Signed-in Home shows three **Applications** cards, in this order: **Chat**, **Lead**, and **Sales**. Home copy stays plain (no CLEATUS, SAM.gov, or SLED). **Sales** opens a hub with **Bids** and **Pipeline**.
+Signed-in Home shows three **Applications** cards, in this order: **Chat**, **Lead**, and **Sales**. Home copy stays plain (no CLEATUS, SAM.gov, or SLED). **Sales** opens a hub with **Bids**, **Pipeline**, **Prompt library**, and **Audit**.
 
-Staff open Bids and Pipeline from `/sales` (after Entra sign-in) to review CLEATUS-recommended SAM.gov/SLED bids and the live pursuit pipeline without opening CLEATUS first. Page-load fetch only; no webhooks; no API key in the repo. Win/loss/drop **reasons live in Postgres**, not in CLEATUS.
+Staff open Bids, Pipeline, and Prompt library from `/sales` (after Entra sign-in) to review CLEATUS-recommended SAM.gov/SLED bids, the live pursuit pipeline, and shared skills/saved searches without opening CLEATUS first. Page-load fetch only; no webhooks; no API key in the repo. Win/loss/drop **reasons live in Postgres**, not in CLEATUS. Prompt text and search filters stay in CLEATUS; tags, description, min score, and run stats stay in `SalesPromptMetas`.
 
-Sales, Bids, and Pipeline each have a short explainer (what the page is and which data lives in CLEATUS vs intranet Postgres). **Request a change** lives on Home so staff can file notes for Chat, Lead, Sales, or General. Notes are structured with the Knowledge Base Ollama model when it is up, otherwise saved as written. After a successful save, the API texts Pablo when Twilio SMS is configured. Review the queue at `/requests` (also `/sales/requests`).
+Sales, Bids, Pipeline, and Prompt library each have a short explainer (what the page is and which data lives in CLEATUS vs intranet Postgres). **Request a change** lives on Home so staff can file notes for Chat, Lead, Sales, or General. Notes are structured with the Knowledge Base Ollama model when it is up, otherwise saved as written. After a successful save, the API texts Pablo when Twilio SMS is configured. Review the queue at `/requests` (also `/sales/requests`).
 
 | Route | Purpose |
 |-------|---------|
-| `/sales` | Sales hub — Bids, Pipeline, and Audit cards, plus a Requests link |
+| `/sales` | Sales hub — Bids, Pipeline, Prompt library, and Audit cards, plus a Requests link |
 | `/requests` | Feature notes from Home (Chat / Lead / Sales / General) and older Sales/Bids/Pipeline tickets |
 | `/sales/requests` | Same queue as `/requests` |
-| `/sales/audit` | CLEATUS write audit log (close-out today) |
+| `/sales/audit` | CLEATUS write audit log (close-out, skills, saved searches) |
+| `/sales/prompts` | Prompt library — CLEATUS skills and saved searches, local tags/stats, run search |
 | `/opportunities` | Recommended bids table + match-score filter, Load more, detail drawer |
 | `/pipeline` | Pursued / won / lost list, needs close-out, CLEATUS retry, close-out form |
 
@@ -367,7 +368,7 @@ App roles **Sales.Read** and **Sales.Write** are declared for the API app regist
 
 | Setting | Purpose |
 |---------|---------|
-| `Sales__EnforceRoles` | Default **false**. While false, every signed-in user keeps current Sales access. When true, Bids/Pipeline reads need Sales.Read or Sales.Write; close-out, audit, and future pipeline writes need Sales.Write. |
+| `Sales__EnforceRoles` | Default **false**. While false, every signed-in user keeps current Sales access. When true, Bids/Pipeline/Prompt library reads need Sales.Read or Sales.Write; close-out, audit, and creating prompts need Sales.Write. Owners can still edit or delete their own skills/saved searches with only Sales.Read. |
 
 Do not flip the flag until the roles exist on the API app and are assigned to the people who should keep access.
 
@@ -541,6 +542,17 @@ Roughly **$20–35/month** (B1 App Service + B1ms PostgreSQL, no App Insights/Lo
 | `GET /api/cleat/pipeline` | Pipeline dashboard (active / won / archived) plus local close-out reasons and CLEATUS retry rows. Same missing-key 503. Sales.Read when enforced. |
 | `POST /api/cleat/pursuits/{id}/close-out` | Save win/loss/drop reason in `PursuitCloseouts` + history, look up Won/Lost `column_id` via GET /v1/pipeline/columns, then PATCH CLEATUS. Failed CLEATUS write keeps the local reason, writes `SalesAuditLogs`, and returns 503/502 with `cleatusUpdated: false`. Sales.Write when enforced. |
 | `GET /api/cleat/audit` | Newest-first CLEATUS write audit log. Sales.Write when enforced. |
+| `GET /api/cleat/skills` | Reconciled CLEATUS skills + local `SalesPromptMetas`. Sales.Read when enforced. |
+| `POST /api/cleat/skills` | Create a CLEATUS skill (`title`, `prompt_text` ≤ 50k, `category_id`, `is_shared`) and local tags/description. Sales.Write when enforced. Audits the write. |
+| `PATCH /api/cleat/skills/{id}` | Update skill + metadata. Owner or Sales.Write when enforced. |
+| `DELETE /api/cleat/skills/{id}` | Delete skill in CLEATUS and local metadata. Owner or Sales.Write when enforced. |
+| `POST /api/cleat/skills/{id}/duplicate` | Copy a skill (create). Sales.Write when enforced. |
+| `GET /api/cleat/saved-searches` | Reconciled CLEATUS saved searches + local metadata (including min score). Sales.Read when enforced. |
+| `POST /api/cleat/saved-searches` | Create a saved search. Always sends `notifications_enabled` (false unless Email me alerts). Sales.Write when enforced. |
+| `PATCH /api/cleat/saved-searches/{id}` | Update saved search + metadata. Owner or Sales.Write when enforced. |
+| `DELETE /api/cleat/saved-searches/{id}` | Delete saved search in CLEATUS and local metadata. Owner or Sales.Write when enforced. |
+| `POST /api/cleat/saved-searches/{id}/duplicate` | Copy a saved search with alerts off. Sales.Write when enforced. |
+| `GET /api/cleat/saved-searches/{id}/run` | GET `/v1/opportunities/search` using stored filters plus local `min_score`. Records run stats. Sales.Read when enforced. |
 | `POST /api/feature-requests` | Capture a change request from Home (Chat / Lead / Sales / General). Structures via Knowledge Base Ollama when available; otherwise a deterministic fallback. Always persists to `FeatureRequests`. After a successful save, texts Pablo via Twilio when `FeatureRequests__Sms__*` is configured; SMS failure is logged and does not fail the request. Requires Entra. |
 | `GET /api/feature-requests` | List feature requests, newest first. Requires Entra. |
 | `PATCH /api/feature-requests/{id}` | Set status to `new`, `planned`, or `done`. Requires Entra. |

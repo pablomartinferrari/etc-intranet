@@ -15,6 +15,8 @@ public class IntranetDbContext(DbContextOptions<IntranetDbContext> options) : Db
 
     public DbSet<SalesAuditLog> SalesAuditLogs => Set<SalesAuditLog>();
 
+    public DbSet<SalesPromptMeta> SalesPromptMetas => Set<SalesPromptMeta>();
+
     public DbSet<FeatureRequest> FeatureRequests => Set<FeatureRequest>();
 
     public DbSet<AgentSource> AgentSources => Set<AgentSource>();
@@ -94,6 +96,23 @@ public class IntranetDbContext(DbContextOptions<IntranetDbContext> options) : Db
             entity.Property(e => e.PayloadSummary).HasMaxLength(500);
             entity.HasIndex(e => e.Timestamp);
             entity.HasIndex(e => new { e.EntityType, e.EntityId });
+        });
+
+        modelBuilder.Entity<SalesPromptMeta>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.CleatusId).HasMaxLength(200);
+            entity.Property(e => e.Type).HasMaxLength(32);
+            entity.Property(e => e.Tags).HasMaxLength(500);
+            entity.Property(e => e.Description).HasMaxLength(2000);
+            entity.Property(e => e.CreatedByUserId).HasMaxLength(64);
+            entity.Property(e => e.CreatedByName).HasMaxLength(200);
+            entity.Property(e => e.CreatedByEmail).HasMaxLength(320);
+            entity.Property(e => e.UpdatedByUserId).HasMaxLength(64);
+            entity.Property(e => e.UpdatedByName).HasMaxLength(200);
+            entity.Property(e => e.UpdatedByEmail).HasMaxLength(320);
+            entity.HasIndex(e => new { e.Type, e.CleatusId }).IsUnique();
+            entity.HasIndex(e => e.UpdatedAt);
         });
 
         modelBuilder.Entity<FeatureRequest>(entity =>

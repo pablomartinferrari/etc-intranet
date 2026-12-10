@@ -100,9 +100,9 @@ public static class IntranetMap
             ["sales hub", "sales home", "sales card"],
             "/sales",
             ["/sales"],
-            "From Home, open the Sales card. Then pick Bids, Pipeline, or Audit. The Requests button on this page goes to Feature Requests.",
-            "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), or Audit (CLEATUS write log). This page does not list bids itself.",
-            ["bids", "pipeline", "sales-audit", "requests", "home"],
+            "From Home, open the Sales card. Then pick Bids, Pipeline, Prompt library, or Audit. The Requests button on this page goes to Feature Requests.",
+            "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), Prompt library (shared skills and saved searches), or Audit (CLEATUS write log). This page does not list bids itself.",
+            ["bids", "pipeline", "prompt-library", "sales-audit", "requests", "home"],
             [
                 "Where is Sales?",
                 "What is the Sales hub?",
@@ -110,7 +110,7 @@ public static class IntranetMap
             ],
             ["None on this page — children use CLEATUS and Postgres"],
             "Business development and anyone tracking pursuits.",
-            "Sales is the hub for Bids, Pipeline, and Audit. From Home open the Sales card, then choose Bids (CLEATUS opportunities), Pipeline (pursuits and close-out), or Audit (CLEATUS write log). Feature Requests is a separate Home card, with a shortcut from Sales."),
+            "Sales is the hub for Bids, Pipeline, Prompt library, and Audit. From Home open the Sales card, then choose Bids (CLEATUS opportunities), Pipeline (pursuits and close-out), Prompt library (shared skills and saved searches), or Audit (CLEATUS write log). Feature Requests is a separate Home card, with a shortcut from Sales."),
         new(
             "bids",
             "Bids",
@@ -119,7 +119,7 @@ public static class IntranetMap
             ["/opportunities"],
             "From Home open Sales, then Bids — or go directly to Bids.",
             "Recommended government bids from CLEATUS. This is the opportunity list, not the pursuit board. Filter by match score (50–90, default 80), search, deadline, NAICS, and set-aside. Use Load more when CLEATUS returns another page. When ETC decides to pursue a bid, it is tracked on Pipeline.",
-            ["pipeline", "sales"],
+            ["pipeline", "sales", "prompt-library"],
             [
                 "Where are bids?",
                 "Where is Bids?",
@@ -138,7 +138,7 @@ public static class IntranetMap
             ["/pipeline"],
             "From Home open Sales, then Pipeline — or go directly to Pipeline.",
             "Pursuits ETC is already working. Phases are triage, preparing, submitted, won, lost, and archived. Close-out records why a pursuit was won, lost, or dropped. Needs close-out hides pursuits that already have a local close-out. Rows that saved locally but missed CLEATUS show a retry state. This is not the Bids opportunity list.",
-            ["bids", "sales", "sales-audit"],
+            ["bids", "sales", "sales-audit", "prompt-library"],
             [
                 "What is Pipeline?",
                 "What are pursuits?",
@@ -150,21 +150,39 @@ public static class IntranetMap
             "Business development tracking active pursuits.",
             "Pipeline is the pursuit board: jobs ETC is already working, with phases triage / preparing / submitted / won / lost / archived, plus close-out. It is not Bids, which lists new CLEATUS opportunities. Open Sales first if you are not sure which you need."),
         new(
+            "prompt-library",
+            "Prompt library",
+            ["prompt library", "prompt library page", "cleatus skills", "saved search", "saved searches", "shared prompts"],
+            "/sales/prompts",
+            ["/sales/prompts"],
+            "From Home open Sales, then Prompt library.",
+            "Shared CLEATUS skills (prompt text) and saved searches (filters). Browse, search, and tag-filter. Create, edit, duplicate, or delete. Run a saved search to preview matching bids. Prompt text and filters live in CLEATUS; tags, description, min score, and usage stats stay in intranet Postgres.",
+            ["sales", "bids", "sales-audit"],
+            [
+                "Where is the prompt library?",
+                "Where are saved searches?",
+                "Where are CLEATUS skills?",
+                "How do I run a saved search?",
+            ],
+            ["CLEATUS (skills and saved searches)", "intranet Postgres (SalesPromptMetas tags and stats)"],
+            "Business development reusing capture prompts and searches.",
+            "Prompt library is under Sales. It lists CLEATUS skills and saved searches, with local tags and run stats. Run a saved search to see matching bids. It is not Bids (recommendations) or Pipeline (pursuits)."),
+        new(
             "sales-audit",
             "Sales audit",
             ["audit", "sales audit", "cleatus write", "write log"],
             "/sales/audit",
             ["/sales/audit"],
             "From Home open Sales, then Audit.",
-            "Log of CLEATUS writes from this intranet (close-out today). Shows who, which pursuit, payload summary, and success or failure.",
-            ["sales", "pipeline"],
+            "Log of CLEATUS writes from this intranet (close-out, skills, and saved searches). Shows who, which record, payload summary, and success or failure.",
+            ["sales", "pipeline", "prompt-library"],
             [
                 "Where is the sales audit log?",
                 "Who closed out a pursuit?",
             ],
             ["intranet Postgres (SalesAuditLogs)"],
             "Admins and staff with Sales.Write when role enforcement is on; any signed-in user while Sales__EnforceRoles is false.",
-            "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out is the write recorded in Phase 1."),
+            "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out, skill, and saved-search writes are recorded."),
         new(
             "requests",
             "Feature Requests",
@@ -379,7 +397,7 @@ public static class IntranetMap
 
     private static HelpMapAnswer Overview() =>
         FromPlaces(
-            "This intranet has four Home apps: Chat (company knowledge-base ChatGPT), Lead (multifamily LBP / XRF jobs), Sales (Bids from CLEATUS, plus Pipeline pursuits), and Feature Requests (suggest and track intranet improvements). Sign in with Microsoft on Home. The floating Help button is this guide — not Chat. Ask where you want to go, or open Home to pick a card.",
+            "This intranet has four Home apps: Chat (company knowledge-base ChatGPT), Lead (multifamily LBP / XRF jobs), Sales (Bids from CLEATUS, Pipeline pursuits, and Prompt library), and Feature Requests (suggest and track intranet improvements). Sign in with Microsoft on Home. The floating Help button is this guide — not Chat. Ask where you want to go, or open Home to pick a card.",
             ["home", "chat", "lead", "sales", "requests"]);
 
     private static string ComparisonAnswer(IntranetPlace left, IntranetPlace right)

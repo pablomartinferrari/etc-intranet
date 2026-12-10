@@ -1,4 +1,4 @@
-import { BriefcaseIcon, Building2Icon, ClipboardListIcon, InboxIcon, TrendingUpIcon } from "lucide-react";
+import { BookOpenIcon, BriefcaseIcon, Building2Icon, ClipboardListIcon, InboxIcon, TrendingUpIcon } from "lucide-react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { BrandBar, SignOutButton } from "@/components/brand-bar";
@@ -25,6 +25,13 @@ const SALES_APPS: IntranetApp[] = [
     accent: "border-green-500",
   },
   {
+    to: "/sales/prompts",
+    title: "Prompt library",
+    description: "Shared skills and saved searches.",
+    Icon: BookOpenIcon,
+    accent: "border-amber-500",
+  },
+  {
     to: "/sales/audit",
     title: "Audit",
     description: "CLEATUS write log.",
@@ -44,7 +51,7 @@ function SalesHubPage() {
             <BriefcaseIcon className="size-7" />
             <div>
               <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Sales</h1>
-              <p className="text-sm text-muted-foreground">Bids and the pursuit pipeline.</p>
+              <p className="text-sm text-muted-foreground">Bids, pipeline, and prompt library.</p>
             </div>
           </div>
           <Button variant="outline" asChild>
@@ -60,9 +67,10 @@ function SalesHubPage() {
         <PageExplainer title="Sales">
           <p>
             This is the sales home. Pick Bids (recommended government opportunities
-            from CLEATUS) or Pipeline (deals ETC is pursuing, plus close-out).
-            Add a request from Feature Requests on Home so it can cover Chat, Lead,
-            Sales, General, or another topic.
+            from CLEATUS), Pipeline (deals ETC is pursuing, plus close-out), or
+            Prompt library (shared skills and saved searches). Add a request from
+            Feature Requests on Home so it can cover Chat, Lead, Sales, General,
+            or another topic.
           </p>
         </PageExplainer>
         <IntranetAppGrid apps={SALES_APPS} />
