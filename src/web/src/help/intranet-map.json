@@ -111,13 +111,13 @@
         "sales home",
         "sales card"
       ],
-      "purpose": "Sales hub. Choose Bids (CLEATUS government opportunities) or Pipeline (pursuits and close-outs). This page does not list bids itself.",
+      "purpose": "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), or Audit (CLEATUS write log). This page does not list bids itself.",
       "commonQuestions": [
         "Where is Sales?",
         "What is the Sales hub?",
         "How do I get to Bids or Pipeline?"
       ],
-      "fallbackAnswer": "Sales is the hub for Bids and Pipeline. From Home open the Sales card, then choose Bids (CLEATUS opportunities) or Pipeline (pursuits and close-out). Feature Requests is a separate Home card, with a shortcut from Sales."
+      "fallbackAnswer": "Sales is the hub for Bids, Pipeline, and Audit. From Home open the Sales card, then choose Bids (CLEATUS opportunities), Pipeline (pursuits and close-out), or Audit (CLEATUS write log). Feature Requests is a separate Home card, with a shortcut from Sales."
     },
     {
       "id": "bids",
@@ -134,7 +134,7 @@
         "set-aside",
         "naics"
       ],
-      "purpose": "Recommended government bids from CLEATUS. This is the opportunity list, not the pursuit board. Filter by search, deadline, NAICS, and set-aside. Default minimum recommendation score is 80. When ETC decides to pursue a bid, it is tracked on Pipeline.",
+      "purpose": "Recommended government bids from CLEATUS. This is the opportunity list, not the pursuit board. Filter by match score (50–90, default 80), search, deadline, NAICS, and set-aside. Use Load more when CLEATUS returns another page. When ETC decides to pursue a bid, it is tracked on Pipeline.",
       "commonQuestions": [
         "Where are bids?",
         "Where is Bids?",
@@ -161,7 +161,7 @@
         "submitted",
         "needs close-out"
       ],
-      "purpose": "Pursuits ETC is already working. Phases are triage, preparing, submitted, won, lost, and archived. Close-out records why a pursuit was won, lost, or dropped. Needs close-out highlights overdue items. This is not the Bids opportunity list.",
+      "purpose": "Pursuits ETC is already working. Phases are triage, preparing, submitted, won, lost, and archived. Close-out records why a pursuit was won, lost, or dropped. Needs close-out hides pursuits that already have a local close-out. Rows that saved locally but missed CLEATUS show a retry state. This is not the Bids opportunity list.",
       "commonQuestions": [
         "What is Pipeline?",
         "What are pursuits?",
@@ -170,6 +170,23 @@
         "What's Pipeline vs Bids?"
       ],
       "fallbackAnswer": "Pipeline is the pursuit board: jobs ETC is already working, with phases triage / preparing / submitted / won / lost / archived, plus close-out. It is not Bids, which lists new CLEATUS opportunities. Open Sales first if you are not sure which you need."
+    },
+    {
+      "id": "sales-audit",
+      "title": "Sales audit",
+      "path": "/sales/audit",
+      "aliases": [
+        "audit",
+        "sales audit",
+        "cleatus write",
+        "write log"
+      ],
+      "purpose": "Log of CLEATUS writes from this intranet (close-out today). Shows who, which pursuit, payload summary, and success or failure.",
+      "commonQuestions": [
+        "Where is the sales audit log?",
+        "Who closed out a pursuit?"
+      ],
+      "fallbackAnswer": "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out is the write recorded in Phase 1."
     },
     {
       "id": "requests",

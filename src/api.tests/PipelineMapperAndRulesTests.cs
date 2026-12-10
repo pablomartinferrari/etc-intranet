@@ -7,25 +7,22 @@ namespace Intranet.Api.Tests;
 public class PipelineMapperAndRulesTests
 {
     [Fact]
-    public void MapsZapierNestedPursuitWithoutTreatingLastFetchAsActivity()
+    public void MapsOpenApiPipelineSearchWithoutTreatingLastFetchAsActivity()
     {
         var json = """
             {
-              "items": [
+              "results": [
                 {
                   "id": "pur_abc",
+                  "contract_id": "contract_xyz",
+                  "title": "Lab sampling IDIQ",
                   "phase": "triage",
-                  "columnTitle": "Triage",
-                  "pursuitTitle": "Lab sampling IDIQ",
-                  "createdAt": "2026-07-01T00:00:00Z",
-                  "lastFetch": "2026-08-20T00:00:00Z",
-                  "contract": {
-                    "id": "contract_xyz",
-                    "title": "Nested title",
-                    "agencyName": "EPA",
-                    "deadlineDate": "2026-09-01T00:00:00Z",
-                    "solicitationNumber": "68HERH26R0001"
-                  }
+                  "outcome": null,
+                  "tags": [],
+                  "due_date": "2026-09-01T00:00:00Z",
+                  "match_score": 80,
+                  "archived": false,
+                  "view_url": "https://www.cleat.ai/app/pipeline/pur_abc"
                 }
               ],
               "has_more": false
@@ -37,13 +34,12 @@ public class PipelineMapperAndRulesTests
         Assert.Equal("pur_abc", item.Id);
         Assert.Equal("contract_xyz", item.OpportunityId);
         Assert.Equal("Lab sampling IDIQ", item.Title);
-        Assert.Equal("EPA", item.Agency);
         Assert.Equal("triage", item.Phase);
         Assert.Equal("2026-09-01T00:00:00Z", item.DeadlineDate);
         Assert.False(item.LastActivityAvailable);
         Assert.Null(item.LastActivityAt);
         Assert.Null(item.Assignee);
-        Assert.Equal("https://www.cleat.ai/dashboard/contracts/contract_xyz", item.CleatusUrl);
+        Assert.Equal("https://www.cleat.ai/app/pipeline/pur_abc", item.CleatusUrl);
     }
 
     [Fact]
@@ -139,6 +135,8 @@ public class PipelineMapperAndRulesTests
             new PursuitDto { Id = "b", Phase = "lost" }, now).NeedsCloseOut);
         Assert.False(PipelineCloseoutRules.Evaluate(
             new PursuitDto { Id = "c", Phase = "triage", Archived = true }, now).NeedsCloseOut);
+        Assert.True(PipelineCloseoutRules.IsClosed(
+            new PursuitDto { Id = "d", Outcome = "lost" }));
     }
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();

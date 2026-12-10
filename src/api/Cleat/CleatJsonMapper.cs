@@ -4,10 +4,13 @@ using System.Text.Json;
 namespace Intranet.Api.Cleat;
 
 /// <summary>
-/// CLEATUS REST OpenAPI response schemas are empty objects. Field names are taken from
-/// the Zapier opportunity payload (the only documented object shape), plus query/param
-/// descriptions on GET /v1/recommendations (min_score, has_more, in_pipeline).
-/// Missing or oddly-typed fields are ignored rather than throwing.
+/// Maps live CLEATUS REST shapes from GET /api/openapi.json: recommendations
+/// <c>results[]</c> with <c>recommendation_reason</c>, <c>view_url</c>, <c>pursuit_view_url</c>,
+/// <c>cursor</c>/<c>has_more</c>; pipeline search <c>results[]</c> with <c>outcome</c>,
+/// <c>due_date</c>, <c>view_url</c>; pursuit GET envelope
+/// <c>{ pursuit, contract_summary, recent_activity, view_url }</c>;
+/// columns <c>{ columns: [{ id, title, position }] }</c>.
+/// Unknown or oddly-typed fields are ignored rather than throwing.
 /// </summary>
 public static class CleatJsonMapper
 {
@@ -27,7 +30,7 @@ public static class CleatJsonMapper
         {
             Items = items,
             HasMore = ReadBool(IndexObject(root), "hasmore", "has_more") ?? false,
-            NextCursor = ReadString(IndexObject(root), "nextcursor", "cursor", "next_cursor"),
+            NextCursor = ReadString(IndexObject(root), "cursor", "nextcursor", "next_cursor"),
         };
     }
 
@@ -58,25 +61,34 @@ public static class CleatJsonMapper
             DeadlineDate = ReadString(fields, "deadlinedate", "deadline_date", "duedate", "due_date"),
             SolicitationNumber = ReadString(fields, "solicitationnumber", "solicitation_number"),
             SetAside = FirstNonBlank(
+                ReadString(fields, "setasidedescription", "set_aside_description"),
                 ReadString(fields, "typeofsetasidedescription", "type_of_set_aside_description"),
                 ReadString(fields, "typeofsetaside", "type_of_set_aside", "setaside", "set_aside")),
             Summary = ReadString(fields, "summary"),
             Overview = ReadString(fields, "overview"),
             Description = ReadString(fields, "description"),
             ResponseType = ReadString(fields, "responsetype", "response_type"),
-            OpportunityType = ReadString(fields, "type", "opportunitytype", "opportunity_type"),
+            OpportunityType = ReadString(fields, "type", "opportunitytype", "opportunity_type", "noticetype", "notice_type"),
             PlaceOfPerformance = ReadPlace(fields),
-            MatchReason = ReadString(fields, "matchreason", "match_reason", "fitrationale", "fit_rationale"),
+            MatchReason = ReadString(
+                fields,
+                "recommendationreason",
+                "recommendation_reason",
+                "matchreason",
+                "match_reason",
+                "fitrationale",
+                "fit_rationale"),
             InPipeline = ReadBool(fields, "inpipeline", "in_pipeline"),
-            CleatusUrl = ResolveCleatusUrl(fields, id, appBaseUrl),
-            SourceUrl = ReadString(fields, "sourceurl", "source_url", "providerurl", "provider_url"),
+            CleatusUrl = ResolveCleatusUrl(fields, id, appBaseUrl, pursuitFallback: false),
+            SourceUrl = FirstNonBlank(
+                ReadString(fields, "sourceurl", "source_url", "providerurl", "provider_url"),
+                ReadString(fields, "publicurl", "public_url")),
         };
     }
 
     public static string BuildCleatusUrl(string opportunityId, string appBaseUrl)
     {
         var origin = string.IsNullOrWhiteSpace(appBaseUrl) ? "https://www.cleat.ai" : appBaseUrl.TrimEnd('/');
-        // Authenticated app lives under /dashboard (robots.txt). OpenAPI does not document a permalink.
         return $"{origin}/dashboard/contracts/{Uri.EscapeDataString(opportunityId)}";
     }
 
@@ -102,7 +114,113 @@ public static class CleatJsonMapper
         {
             Items = items,
             HasMore = ReadBool(IndexObject(root), "hasmore", "has_more") ?? false,
-            NextCursor = ReadString(IndexObject(root), "nextcursor", "cursor", "next_cursor"),
+            NextCursor = ReadString(IndexObject(root), "cursor", "nextcursor", "next_cursor"),
+        };
+    }
+
+    public static IReadOnlyList<PipelineColumnDto> MapPipelineColumns(JsonElement root)
+    {
+        var columns = new List<PipelineColumnDto>();
+        JsonElement list = default;
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            list = root;
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var name in new[] { "columns", "results", "items", "data" })
+            {
+                if (TryGetIgnoreCase(root, name, out var candidate) && candidate.ValueKind == JsonValueKind.Array)
+                {
+                    list = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (list.ValueKind != JsonValueKind.Array)
+        {
+            return columns;
+        }
+
+        foreach (var item in list.EnumerateArray())
+        {
+            var fields = IndexObject(item);
+            var id = ReadString(fields, "id", "columnid", "column_id");
+            var title = ReadString(fields, "title", "name") ?? id;
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title))
+            {
+                continue;
+            }
+
+            columns.Add(new PipelineColumnDto
+            {
+                Id = id,
+                Title = title,
+                Position = (int)(ReadNumber(fields, "position") ?? 0),
+            });
+        }
+
+        return columns;
+    }
+
+    public static CleatKeyStatusDto MapApiKeyStatus(JsonElement root, DateTimeOffset now)
+    {
+        if (root.ValueKind != JsonValueKind.Object
+            || !TryGetIgnoreCase(root, "apiKeys", out var keys)
+            || keys.ValueKind != JsonValueKind.Array)
+        {
+            return new CleatKeyStatusDto { Configured = true, ExpiryAvailable = false };
+        }
+
+        DateTimeOffset? soonest = null;
+        foreach (var item in keys.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var fields = IndexObject(item);
+            if (ReadString(fields, "revokedat", "revoked_at") is not null
+                || ReadString(fields, "suspendedat", "suspended_at") is not null)
+            {
+                continue;
+            }
+
+            var raw = ReadString(fields, "expiresat", "expires_at");
+            if (raw is null || !DateTimeOffset.TryParse(raw, out var expires))
+            {
+                continue;
+            }
+
+            if (soonest is null || expires < soonest)
+            {
+                soonest = expires;
+            }
+        }
+
+        if (soonest is null)
+        {
+            return new CleatKeyStatusDto { Configured = true, ExpiryAvailable = false };
+        }
+
+        var days = (int)Math.Ceiling((soonest.Value - now).TotalDays);
+        var expired = soonest.Value <= now;
+        var warn = !expired && days <= 30;
+        return new CleatKeyStatusDto
+        {
+            Configured = true,
+            Expired = expired,
+            ExpiryAvailable = true,
+            ExpiresAt = soonest,
+            DaysUntilExpiry = days,
+            WarnWithin30Days = warn,
+            Message = expired
+                ? "CLEATUS API key expired, renew in CLEATUS and update Key Vault"
+                : warn
+                    ? $"CLEATUS API key expires in {days} day(s). Renew in CLEATUS and update Key Vault."
+                    : null,
         };
     }
 
@@ -132,21 +250,25 @@ public static class CleatJsonMapper
             opportunityId = null;
         }
 
-        var lastActivity = ReadString(
-            fields,
-            "updatedat",
-            "updated_at",
-            "lastactivity",
-            "last_activity",
-            "lastactivityat",
-            "last_activity_at",
-            "modifiedat",
-            "modified_at");
+        var lastActivity = ReadLatestActivity(fields)
+            ?? ReadString(
+                fields,
+                "updatedat",
+                "updated_at",
+                "lastactivity",
+                "last_activity",
+                "lastactivityat",
+                "last_activity_at",
+                "modifiedat",
+                "modified_at");
 
         var assignee = ReadAssignee(fields);
-        var cleatusUrl = !string.IsNullOrWhiteSpace(opportunityId)
-            ? ResolveCleatusUrl(fields, opportunityId, appBaseUrl)
-            : BuildCleatusPursuitUrl(id, appBaseUrl);
+        var outcome = ReadString(fields, "outcome");
+        var cleatusUrl = ResolveCleatusUrl(
+            fields,
+            opportunityId ?? id,
+            appBaseUrl,
+            pursuitFallback: string.IsNullOrWhiteSpace(opportunityId));
 
         return new PursuitDto
         {
@@ -165,12 +287,14 @@ public static class CleatJsonMapper
             SolicitationNumber = ReadString(fields, "solicitationnumber", "solicitation_number"),
             Naics = ReadNaics(fields),
             SetAside = FirstNonBlank(
+                ReadString(fields, "setasidedescription", "set_aside_description"),
                 ReadString(fields, "typeofsetasidedescription", "type_of_set_aside_description"),
                 ReadString(fields, "typeofsetaside", "type_of_set_aside", "setaside", "set_aside")),
             Summary = ReadString(fields, "summary"),
             Overview = ReadString(fields, "overview"),
             Description = ReadString(fields, "description"),
             Assignee = assignee,
+            Outcome = outcome,
             CreatedAt = ReadString(fields, "pursuitcreatedat", "pursuit_created_at", "createdat", "created_at"),
             LastActivityAt = lastActivity,
             LastActivityAvailable = lastActivity is not null,
@@ -187,51 +311,79 @@ public static class CleatJsonMapper
             return map;
         }
 
+        // GET /v1/pursuits/{id} envelope: { pursuit, contract_summary, recent_activity, view_url }
+        if (TryGetIgnoreCase(root, "pursuit", out var wrapped)
+            && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            map = FlattenPursuit(wrapped);
+            if (TryGetIgnoreCase(root, "contract_summary", out var summary)
+                && summary.ValueKind == JsonValueKind.Object)
+            {
+                MergeNestedContract(map, summary);
+            }
+
+            Restore(map, IndexObject(wrapped),
+                "id", "title", "phase", "status", "archived", "favorite");
+            Restore(map, IndexObject(root),
+                "viewurl", "view_url",
+                "pursuitviewurl", "pursuit_view_url",
+                "recentactivity", "recent_activity");
+            return map;
+        }
+
         if (TryGetIgnoreCase(root, "data", out var data)
             && data.ValueKind == JsonValueKind.Object
             && !HasLikelyOpportunityFields(root)
-            && !TryGetIgnoreCase(root, "phase", out _))
+            && !TryGetIgnoreCase(root, "phase", out _)
+            && !TryGetIgnoreCase(root, "outcome", out _))
         {
             return FlattenPursuit(data);
         }
 
         Merge(map, IndexObject(root));
 
-        foreach (var nestedName in new[] { "contract", "opportunity" })
+        foreach (var nestedName in new[] { "contract", "opportunity", "contract_summary" })
         {
             if (TryGetIgnoreCase(root, nestedName, out var nested) && nested.ValueKind == JsonValueKind.Object)
             {
-                var nestedMap = IndexObject(nested);
-                if (nestedMap.TryGetValue("id", out var nestedId) || nestedMap.TryGetValue("Id", out nestedId))
-                {
-                    map["contractid"] = nestedId;
-                    map["contract_id"] = nestedId;
-                    map["opportunityid"] = nestedId;
-                    map["opportunity_id"] = nestedId;
-                }
-
-                foreach (var pair in nestedMap)
-                {
-                    if (string.Equals(Normalize(pair.Key), "id", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    map[pair.Key] = pair.Value;
-                }
+                MergeNestedContract(map, nested);
             }
         }
 
         Restore(map, IndexObject(root),
             "id", "pursuitid", "pursuit_id",
-            "phase", "status",
+            "phase", "status", "outcome",
             "columntitle", "column_title", "columnid", "column_id",
             "archived", "favorite",
             "pursuittitle", "pursuit_title",
             "createdat", "created_at", "pursuitcreatedat", "pursuit_created_at",
-            "updatedat", "updated_at", "lastactivity", "last_activity");
+            "updatedat", "updated_at", "lastactivity", "last_activity",
+            "viewurl", "view_url", "pursuitviewurl", "pursuit_view_url",
+            "recentactivity", "recent_activity");
 
         return map;
+    }
+
+    private static void MergeNestedContract(Dictionary<string, JsonElement> map, JsonElement nested)
+    {
+        var nestedMap = IndexObject(nested);
+        if (nestedMap.TryGetValue("id", out var nestedId) || nestedMap.TryGetValue("Id", out nestedId))
+        {
+            map["contractid"] = nestedId;
+            map["contract_id"] = nestedId;
+            map["opportunityid"] = nestedId;
+            map["opportunity_id"] = nestedId;
+        }
+
+        foreach (var pair in nestedMap)
+        {
+            if (string.Equals(Normalize(pair.Key), "id", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            map[pair.Key] = pair.Value;
+        }
     }
 
     private static string? ReadAssignee(Dictionary<string, JsonElement> fields)
@@ -293,6 +445,46 @@ public static class CleatJsonMapper
             ReadString(fields, "fullname", "full_name", "name", "email", "label", "title"));
     }
 
+    private static string? ReadLatestActivity(Dictionary<string, JsonElement> fields)
+    {
+        if (!(fields.TryGetValue("recent_activity", out var value)
+            || fields.TryGetValue("recentactivity", out value)
+            || fields.TryGetValue(Normalize("recent_activity"), out value)))
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        DateTimeOffset? latest = null;
+        string? latestRaw = null;
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var nested = IndexObject(item);
+            var raw = ReadString(nested, "createdat", "created_at");
+            if (raw is null || !DateTimeOffset.TryParse(raw, out var parsed))
+            {
+                continue;
+            }
+
+            if (latest is null || parsed > latest)
+            {
+                latest = parsed;
+                latestRaw = raw;
+            }
+        }
+
+        return latestRaw;
+    }
+
     private static IEnumerable<JsonElement> EnumerateItems(JsonElement root)
     {
         if (root.ValueKind == JsonValueKind.Array)
@@ -310,7 +502,7 @@ public static class CleatJsonMapper
             yield break;
         }
 
-        foreach (var name in new[] { "items", "recommendations", "results", "opportunities", "pursuits", "pipeline", "data" })
+        foreach (var name in new[] { "results", "items", "recommendations", "opportunities", "pursuits", "pipeline", "data" })
         {
             if (TryGetIgnoreCase(root, name, out var candidate) && candidate.ValueKind == JsonValueKind.Array)
             {
@@ -344,7 +536,6 @@ public static class CleatJsonMapper
             return map;
         }
 
-        // Zapier-style envelope: { event, data: { contract, matchReason, ... } }
         if (TryGetIgnoreCase(root, "data", out var data)
             && data.ValueKind == JsonValueKind.Object
             && !HasLikelyOpportunityFields(root))
@@ -362,11 +553,14 @@ public static class CleatJsonMapper
             }
         }
 
-        // Recommendation wrapper fields must not be overwritten by nested contract.
         Restore(map, IndexObject(root),
+            "id",
             "matchscore", "match_score", "score",
             "matchreason", "match_reason",
-            "inpipeline", "in_pipeline");
+            "recommendationreason", "recommendation_reason",
+            "inpipeline", "in_pipeline",
+            "viewurl", "view_url",
+            "pursuitviewurl", "pursuit_view_url");
 
         return map;
     }
@@ -376,7 +570,9 @@ public static class CleatJsonMapper
         || TryGetIgnoreCase(obj, "contract", out _)
         || TryGetIgnoreCase(obj, "opportunity", out _)
         || TryGetIgnoreCase(obj, "agencyName", out _)
-        || TryGetIgnoreCase(obj, "agency_name", out _);
+        || TryGetIgnoreCase(obj, "agency_name", out _)
+        || TryGetIgnoreCase(obj, "agency", out _)
+        || TryGetIgnoreCase(obj, "view_url", out _);
 
     private static void Restore(
         Dictionary<string, JsonElement> target,
@@ -547,6 +743,12 @@ public static class CleatJsonMapper
 
     private static string? ReadPlace(Dictionary<string, JsonElement> fields)
     {
+        var direct = ReadString(fields, "placeofperformance", "place_of_performance");
+        if (!string.IsNullOrWhiteSpace(direct))
+        {
+            return direct;
+        }
+
         var city = ReadString(fields, "placeofperformancecityname", "place_of_performance_city_name", "officecity", "office_city");
         var state = ReadString(
             fields,
@@ -562,9 +764,20 @@ public static class CleatJsonMapper
         return parts.Length == 0 ? null : string.Join(", ", parts);
     }
 
-    private static string ResolveCleatusUrl(Dictionary<string, JsonElement> fields, string id, string appBaseUrl)
+    private static string ResolveCleatusUrl(
+        Dictionary<string, JsonElement> fields,
+        string id,
+        string appBaseUrl,
+        bool pursuitFallback)
     {
-        foreach (var name in new[] { "cleatusurl", "cleatus_url", "weburl", "web_url", "permalink", "url", "href" })
+        foreach (var name in new[]
+        {
+            "viewurl", "view_url",
+            "pursuitviewurl", "pursuit_view_url",
+            "cleatusurl", "cleatus_url",
+            "weburl", "web_url",
+            "permalink", "url", "href",
+        })
         {
             var candidate = ReadString(fields, name);
             if (!string.IsNullOrWhiteSpace(candidate) &&
@@ -575,7 +788,7 @@ public static class CleatJsonMapper
             }
         }
 
-        return BuildCleatusUrl(id, appBaseUrl);
+        return pursuitFallback ? BuildCleatusPursuitUrl(id, appBaseUrl) : BuildCleatusUrl(id, appBaseUrl);
     }
 
     private static string? Stringify(JsonElement value) =>

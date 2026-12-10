@@ -29,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PageExplainer } from "../../sales/PageExplainer";
+import { CleatusKeyBanner } from "../CleatusKeyBanner";
 import {
   CleatApiError,
   fetchOpportunity,
@@ -37,6 +38,7 @@ import {
 } from "../api/cleat";
 
 const DEFAULT_MIN_SCORE = 80;
+const MIN_SCORE_OPTIONS = [50, 60, 70, 80, 90];
 
 type DeadlineFilter = "all" | "overdue" | "upcoming" | "none";
 
@@ -51,6 +53,10 @@ export function OpportunitiesPage() {
   const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>("all");
   const [naicsFilter, setNaicsFilter] = useState("all");
   const [setAsideFilter, setSetAsideFilter] = useState("all");
+  const [minScore, setMinScore] = useState(DEFAULT_MIN_SCORE);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,10 +64,14 @@ export function OpportunitiesPage() {
     async function load() {
       setLoading(true);
       setError(null);
+      setHasMore(false);
+      setNextCursor(null);
       try {
-        const result = await fetchRecommendations(DEFAULT_MIN_SCORE);
+        const result = await fetchRecommendations(minScore);
         if (!cancelled) {
           setItems(result.items ?? []);
+          setHasMore(Boolean(result.hasMore && result.nextCursor));
+          setNextCursor(result.nextCursor ?? null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -79,7 +89,28 @@ export function OpportunitiesPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [minScore]);
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore) {
+      return;
+    }
+    setLoadingMore(true);
+    try {
+      const result = await fetchRecommendations(minScore, nextCursor);
+      setItems((current) => {
+        const seen = new Set(current.map((item) => item.id));
+        const extra = (result.items ?? []).filter((item) => !seen.has(item.id));
+        return [...current, ...extra];
+      });
+      setHasMore(Boolean(result.hasMore && result.nextCursor));
+      setNextCursor(result.nextCursor ?? null);
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error("Unknown error"));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function openDetail(row: Opportunity) {
     setSelected(row);
@@ -102,7 +133,9 @@ export function OpportunitiesPage() {
   }
 
   const missingKey = error instanceof CleatApiError && error.isMissingKey;
-  const upstream = error && !missingKey;
+  const expiredKey = error instanceof CleatApiError && error.isExpiredKey;
+  const forbidden = error instanceof CleatApiError && error.isForbidden;
+  const upstream = error && !missingKey && !expiredKey && !forbidden;
 
   const naicsOptions = useMemo(() => uniqueValues(items.map((item) => item.naics)), [items]);
   const setAsideOptions = useMemo(
@@ -146,8 +179,8 @@ export function OpportunitiesPage() {
     <main className="mx-auto grid w-full max-w-[1100px] gap-4 px-4 py-6 pb-24 md:px-5 md:py-8 md:pb-14">
       <PageExplainer title="Bids">
         <p>
-          Live list from CLEATUS, loaded when you open the page (score ≥ 80 by
-          default). Not stored in the intranet DB.
+          Live list from CLEATUS, loaded when you open the page. Use the match
+          score control (default 80). Not stored in the intranet DB.
         </p>
         <p>
           Open a row for detail; Open in CLEATUS for the full breakdown. A missing
@@ -155,7 +188,29 @@ export function OpportunitiesPage() {
         </p>
       </PageExplainer>
 
+      <CleatusKeyBanner />
+
       {loading && <Spinner label="Loading recommended opportunities..." />}
+
+      {expiredKey && (
+        <Alert variant="destructive">
+          <AlertTitle>CLEATUS API key expired</AlertTitle>
+          <AlertDescription>
+            CLEATUS API key expired, renew in CLEATUS and update Key Vault.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {forbidden && (
+        <Alert>
+          <AlertTitle>Sales access required</AlertTitle>
+          <AlertDescription>
+            This page needs the Sales.Read or Sales.Write Entra app role. Ask an
+            admin to assign the role, or leave Sales__EnforceRoles false until
+            roles are assigned.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {missingKey && (
         <Alert>
@@ -179,16 +234,34 @@ export function OpportunitiesPage() {
         <Alert>
           <AlertTitle>No recommendations</AlertTitle>
           <AlertDescription>
-            CLEATUS returned no opportunities at the default minimum score of{" "}
-            {DEFAULT_MIN_SCORE}. Try a lower threshold later, or review the
-            capture profile in CLEATUS.
+            CLEATUS returned no opportunities at match score {minScore} or
+            higher. Choose a lower threshold, or review the capture profile in
+            CLEATUS.
           </AlertDescription>
         </Alert>
       )}
 
-      {!loading && items.length > 0 && (
+      {!loading && !error && (
         <div className="flex flex-col gap-3 rounded-lg bg-card p-3 shadow-sm">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-1.5">
+              <Label htmlFor="bids-min-score">Match score</Label>
+              <Select
+                value={String(minScore)}
+                onValueChange={(value) => setMinScore(Number(value))}
+              >
+                <SelectTrigger id="bids-min-score">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MIN_SCORE_OPTIONS.map((value) => (
+                    <SelectItem key={value} value={String(value)}>
+                      {value}+
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="grid gap-1.5">
               <Label htmlFor="bids-search">Search</Label>
               <Input
@@ -333,6 +406,19 @@ export function OpportunitiesPage() {
               ))}
             </TableBody>
           </Table>
+        </div>
+      )}
+
+      {!loading && hasMore && (
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore ? "Loading..." : "Load more"}
+          </Button>
         </div>
       )}
 

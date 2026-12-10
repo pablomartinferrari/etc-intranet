@@ -32,6 +32,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { PageExplainer } from "../../sales/PageExplainer";
+import { CleatusKeyBanner } from "../CleatusKeyBanner";
 import {
   CleatApiError,
   CloseoutSyncError,
@@ -89,9 +90,12 @@ export function PipelinePage() {
   }, []);
 
   const missingKey = error instanceof CleatApiError && error.isMissingKey;
-  const upstream = error && !missingKey;
+  const expiredKey = error instanceof CleatApiError && error.isExpiredKey;
+  const forbidden = error instanceof CleatApiError && error.isForbidden;
+  const upstream = error && !missingKey && !expiredKey && !forbidden;
   const items = dashboard?.items ?? [];
   const needs = dashboard?.needsCloseOut ?? [];
+  const retry = dashboard?.retryCleatus ?? [];
 
   const filterActive = phaseFilter !== "all";
   const filtered = useMemo(
@@ -118,7 +122,28 @@ export function PipelinePage() {
         </p>
       </PageExplainer>
 
+      <CleatusKeyBanner />
+
       {loading && <Spinner label="Loading pipeline..." />}
+
+      {expiredKey && (
+        <Alert variant="destructive">
+          <AlertTitle>CLEATUS API key expired</AlertTitle>
+          <AlertDescription>
+            CLEATUS API key expired, renew in CLEATUS and update Key Vault.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {forbidden && (
+        <Alert>
+          <AlertTitle>Sales access required</AlertTitle>
+          <AlertDescription>
+            Close-out and pipeline writes need Sales.Write when
+            Sales__EnforceRoles is true. Reads need Sales.Read or Sales.Write.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {missingKey && (
         <Alert>
@@ -142,15 +167,16 @@ export function PipelinePage() {
         <Alert>
           <AlertTitle>No last-activity field from CLEATUS</AlertTitle>
           <AlertDescription>
-            OpenAPI/Zapier do not document a pursuit updated-at. Stale 21-day
-            detection is off; overdue uses deadline, and items with no
-            deadline on file are listed under Needs close-out.
+            Pipeline search does not include recent activity timestamps.
+            Loading each pursuit for that would be one CLEATUS call per row, so
+            the 21-day stale rule stays off until search includes it. Overdue
+            still uses deadline.
           </AlertDescription>
         </Alert>
       )}
 
       {dashboard && (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-9">
           <CountTile
             label="Triage"
             value={dashboard.counts.triage}
@@ -192,6 +218,12 @@ export function PipelinePage() {
             value={needs.length}
             selected={phaseFilter === "needs"}
             onSelect={() => togglePhaseFilter("needs")}
+          />
+          <CountTile
+            label="CLEATUS retry"
+            value={retry.length}
+            selected={phaseFilter === "retry"}
+            onSelect={() => togglePhaseFilter("retry")}
           />
           <CountTile
             label="Total"
@@ -253,6 +285,7 @@ export function PipelinePage() {
                 <SelectContent>
                   <SelectItem value="all">All phases</SelectItem>
                   <SelectItem value="needs">Needs close-out</SelectItem>
+                  <SelectItem value="retry">CLEATUS retry</SelectItem>
                   <SelectItem value="triage">Triage</SelectItem>
                   <SelectItem value="preparing">Preparing</SelectItem>
                   <SelectItem value="submitted">Submitted</SelectItem>
@@ -341,6 +374,9 @@ function PursuitTable({
                 {item.needsCloseOut && (
                   <Badge variant="destructive">{badgeLabel(item.closeOutReasons)}</Badge>
                 )}
+                {item.closeout && !item.closeout.cleatusSyncedAt && (
+                  <Badge variant="secondary">Saved locally, CLEATUS not updated</Badge>
+                )}
               </TableCell>
               {showAssignee && <TableCell>{item.pursuit.assignee ?? "—"}</TableCell>}
               <TableCell>
@@ -382,7 +418,7 @@ function CloseoutDrawer({
     setFormError(null);
     setSyncWarning(
       item.closeout && !item.closeout.cleatusSyncedAt
-        ? "A reason is saved here, but CLEATUS was not updated last time."
+        ? "Saved locally, CLEATUS not updated. Retry to send the board change."
         : null,
     );
   }, [item]);
@@ -449,6 +485,7 @@ function CloseoutDrawer({
           <div className="grid gap-3 overflow-y-auto px-4 pb-6">
             {syncWarning && (
               <Alert>
+                <AlertTitle>Saved locally, CLEATUS not updated</AlertTitle>
                 <AlertDescription>{syncWarning}</AlertDescription>
               </Alert>
             )}
@@ -521,7 +558,11 @@ function CloseoutDrawer({
             {formError && <p className="text-sm text-destructive">{formError}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <Button disabled={saving} onClick={() => void submit()}>
-                {saving ? "Saving..." : "Save close-out"}
+                {saving
+                  ? "Saving..."
+                  : item.closeout && !item.closeout.cleatusSyncedAt
+                    ? "Retry CLEATUS"
+                    : "Save close-out"}
               </Button>
               {item.pursuit.cleatusUrl && (
                 <Button
@@ -588,7 +629,7 @@ function phaseDisplay(item: PipelineItem): string {
   if (item.pursuit.archived) {
     return "archived";
   }
-  return item.pursuit.phase ?? item.pursuit.columnTitle ?? "—";
+  return item.pursuit.phase ?? item.pursuit.columnTitle ?? item.pursuit.outcome ?? "—";
 }
 
 function badgeLabel(reasons: string[]): string {

@@ -41,6 +41,10 @@ export type Closeout = {
   note: string | null;
   updatedAt: string;
   cleatusSyncedAt: string | null;
+  closedByUserId: string | null;
+  closedByName: string | null;
+  closedByEmail: string | null;
+  closedAt: string | null;
 };
 
 export type CloseoutResponse = {
@@ -64,6 +68,14 @@ export class CleatApiError extends Error {
   get isMissingKey(): boolean {
     return this.status === 503 && this.errorCode === "cleat_api_key_missing";
   }
+
+  get isExpiredKey(): boolean {
+    return this.errorCode === "api_key_expired";
+  }
+
+  get isForbidden(): boolean {
+    return this.status === 403;
+  }
 }
 
 export class CloseoutSyncError extends CleatApiError {
@@ -78,9 +90,45 @@ export class CloseoutSyncError extends CleatApiError {
 
 export async function fetchRecommendations(
   minScore = 80,
+  cursor?: string | null,
 ): Promise<RecommendationList> {
-  return getJson<RecommendationList>(
-    `/api/cleat/recommendations?minScore=${encodeURIComponent(String(minScore))}`,
+  const params = new URLSearchParams({ minScore: String(minScore) });
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  return getJson<RecommendationList>(`/api/cleat/recommendations?${params.toString()}`);
+}
+
+export type CleatKeyStatus = {
+  configured: boolean;
+  expired: boolean;
+  expiryAvailable: boolean;
+  expiresAt: string | null;
+  daysUntilExpiry: number | null;
+  warnWithin30Days: boolean;
+  message: string | null;
+};
+
+export async function fetchCleatStatus(): Promise<CleatKeyStatus> {
+  return getJson<CleatKeyStatus>("/api/cleat/status");
+}
+
+export type SalesAuditEntry = {
+  id: number;
+  userId: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  payloadSummary: string | null;
+  success: boolean;
+  timestamp: string;
+};
+
+export async function fetchSalesAudit(limit = 50): Promise<{ items: SalesAuditEntry[] }> {
+  return getJson<{ items: SalesAuditEntry[] }>(
+    `/api/cleat/audit?limit=${encodeURIComponent(String(limit))}`,
   );
 }
 
@@ -108,6 +156,7 @@ export type Pursuit = {
   overview: string | null;
   description: string | null;
   assignee: string | null;
+  outcome: string | null;
   createdAt: string | null;
   lastActivityAt: string | null;
   lastActivityAvailable: boolean;
@@ -125,6 +174,7 @@ export type PipelineItem = {
 export type PipelineDashboard = {
   items: PipelineItem[];
   needsCloseOut: PipelineItem[];
+  retryCleatus: PipelineItem[];
   counts: {
     triage: number;
     preparing: number;

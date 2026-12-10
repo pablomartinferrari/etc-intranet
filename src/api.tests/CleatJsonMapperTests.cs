@@ -7,33 +7,32 @@ namespace Intranet.Api.Tests;
 public class CleatJsonMapperTests
 {
     [Fact]
-    public void MapsZapierNestedContractAndScore()
+    public void MapsOpenApiRecommendationResultsWithViewUrlAndReason()
     {
         var json = """
             {
-              "items": [
+              "count_only": false,
+              "results": [
                 {
-                  "id": "rec_1",
+                  "id": "contract_abc",
+                  "title": "Environmental sampling",
+                  "agency": "U.S. Army Corps of Engineers",
+                  "naics": "541620",
+                  "posted_date": "2026-08-01T00:00:00Z",
+                  "deadline_date": "2026-09-15T21:00:00Z",
+                  "solicitation_number": "W912P626R0001",
+                  "set_aside": "Total Small Business",
+                  "summary": "Lab analysis support",
                   "match_score": 91.5,
-                  "match_reason": "NAICS and past performance align",
+                  "recommendation_reason": "NAICS and past performance align",
                   "in_pipeline": false,
-                  "contract": {
-                    "id": "contract_abc",
-                    "title": "Environmental sampling",
-                    "agencyName": "U.S. Army Corps of Engineers",
-                    "naicsId": "541620",
-                    "postedDate": "2026-08-01T00:00:00Z",
-                    "deadlineDate": "2026-09-15T21:00:00Z",
-                    "solicitationNumber": "W912P626R0001",
-                    "typeOfSetAsideDescription": "Total Small Business",
-                    "summary": "Lab analysis support",
-                    "overview": "Field and lab testing",
-                    "sourceUrl": "https://sam.gov/opp/example"
-                  }
+                  "place_of_performance": "Vicksburg, MS",
+                  "view_url": "https://www.cleat.ai/app/contracts/contract_abc",
+                  "pursuit_view_url": "https://www.cleat.ai/app/pipeline/pur_from_rec"
                 }
               ],
               "has_more": true,
-              "next_cursor": "cur_2"
+              "cursor": "cur_2"
             }
             """;
 
@@ -50,29 +49,30 @@ public class CleatJsonMapperTests
         Assert.Equal("W912P626R0001", item.SolicitationNumber);
         Assert.Equal("Total Small Business", item.SetAside);
         Assert.Equal("Lab analysis support", item.Summary);
-        Assert.Equal("Field and lab testing", item.Overview);
         Assert.False(item.InPipeline);
         Assert.Equal("NAICS and past performance align", item.MatchReason);
-        Assert.Equal("https://sam.gov/opp/example", item.SourceUrl);
-        Assert.Equal("https://www.cleat.ai/dashboard/contracts/contract_abc", item.CleatusUrl);
+        Assert.Equal("Vicksburg, MS", item.PlaceOfPerformance);
+        Assert.Equal("https://www.cleat.ai/app/contracts/contract_abc", item.CleatusUrl);
     }
 
     [Fact]
-    public void PrefersNestedContractIdForGetById()
+    public void PrefersViewUrlOverHandBuiltFallback()
     {
-        var json = """
-            {
-              "id": "rec_parent",
-              "match_score": 88,
-              "contract": { "id": "contract_nested", "title": "Nested" }
-            }
-            """;
-
-        var mapped = CleatJsonMapper.TryMapOpportunity(Parse(json), "https://www.cleat.ai");
+        var mapped = CleatJsonMapper.TryMapOpportunity(
+            Parse("""
+                {
+                  "id": "contract_nested",
+                  "title": "Nested",
+                  "match_score": 88,
+                  "view_url": "https://www.cleat.ai/app/contracts/contract_nested"
+                }
+                """),
+            "https://www.cleat.ai");
         Assert.NotNull(mapped);
         Assert.Equal("contract_nested", mapped.Id);
         Assert.Equal("Nested", mapped.Title);
         Assert.Equal(88, mapped.Score);
+        Assert.Equal("https://www.cleat.ai/app/contracts/contract_nested", mapped.CleatusUrl);
     }
 
     [Fact]
@@ -103,11 +103,24 @@ public class CleatJsonMapperTests
     }
 
     [Fact]
+    public void FallsBackToHandBuiltUrlWhenViewUrlMissing()
+    {
+        var mapped = CleatJsonMapper.TryMapOpportunity(
+            Parse("""{ "id": "contract_min" }"""),
+            "https://www.cleat.ai");
+        Assert.NotNull(mapped);
+        Assert.Null(mapped.Title);
+        Assert.Null(mapped.Agency);
+        Assert.Null(mapped.Score);
+        Assert.Equal("https://www.cleat.ai/dashboard/contracts/contract_min", mapped.CleatusUrl);
+    }
+
+    [Fact]
     public void SkipsItemsWithoutIdAndDoesNotThrowOnUnknownFields()
     {
         var json = """
             {
-              "recommendations": [
+              "results": [
                 { "title": "no id here", "extra": { "nested": true } },
                 { "id": "contract_ok", "title": "Keep me", "unexpectedArray": [1, 2, 3] }
               ]
@@ -136,18 +149,6 @@ public class CleatJsonMapperTests
     }
 
     [Fact]
-    public void MissingOptionalFieldsStayNull()
-    {
-        var mapped = CleatJsonMapper.TryMapOpportunity(Parse("""{ "id": "contract_min" }"""), "https://www.cleat.ai");
-        Assert.NotNull(mapped);
-        Assert.Null(mapped.Title);
-        Assert.Null(mapped.Agency);
-        Assert.Null(mapped.Score);
-        Assert.Null(mapped.Summary);
-        Assert.Equal("https://www.cleat.ai/dashboard/contracts/contract_min", mapped.CleatusUrl);
-    }
-
-    [Fact]
     public void IgnoresNonCleatusUrlFieldsWhenBuildingDeepLink()
     {
         var json = """
@@ -157,6 +158,117 @@ public class CleatJsonMapperTests
         Assert.NotNull(mapped);
         Assert.Equal("https://www.cleat.ai/dashboard/contracts/contract_x", mapped.CleatusUrl);
         Assert.Equal("https://sam.gov/opp/1", mapped.SourceUrl);
+    }
+
+    [Fact]
+    public void MapsPursuitEnvelopeWithRecentActivityAndViewUrl()
+    {
+        var json = """
+            {
+              "pursuit": {
+                "id": "pur_abc",
+                "title": "Lab sampling IDIQ",
+                "phase": "preparing",
+                "archived": false
+              },
+              "contract_summary": {
+                "id": "contract_xyz",
+                "title": "Nested title",
+                "agency": "EPA",
+                "deadline_date": "2026-09-01T00:00:00Z"
+              },
+              "recent_activity": [
+                { "id": "act_1", "created_at": "2026-07-01T00:00:00Z" },
+                { "id": "act_2", "created_at": "2026-08-20T12:00:00Z" }
+              ],
+              "view_url": "https://www.cleat.ai/app/pipeline/pur_abc"
+            }
+            """;
+
+        var mapped = CleatJsonMapper.TryMapPursuit(Parse(json), "https://www.cleat.ai");
+        Assert.NotNull(mapped);
+        Assert.Equal("pur_abc", mapped.Id);
+        Assert.Equal("contract_xyz", mapped.OpportunityId);
+        Assert.Equal("Lab sampling IDIQ", mapped.Title);
+        Assert.Equal("EPA", mapped.Agency);
+        Assert.Equal("preparing", mapped.Phase);
+        Assert.Equal("2026-09-01T00:00:00Z", mapped.DeadlineDate);
+        Assert.True(mapped.LastActivityAvailable);
+        Assert.Equal("2026-08-20T12:00:00Z", mapped.LastActivityAt);
+        Assert.Equal("https://www.cleat.ai/app/pipeline/pur_abc", mapped.CleatusUrl);
+    }
+
+    [Fact]
+    public void MapsPipelineSearchOutcomeAndViewUrl()
+    {
+        var json = """
+            {
+              "count_only": false,
+              "results": [
+                {
+                  "id": "pur_win",
+                  "contract_id": "contract_1",
+                  "title": "Won lab work",
+                  "phase": null,
+                  "outcome": "won",
+                  "tags": [],
+                  "due_date": "2026-10-01T00:00:00Z",
+                  "match_score": 70,
+                  "archived": false,
+                  "view_url": "https://www.cleat.ai/app/pipeline/pur_win"
+                }
+              ],
+              "has_more": false,
+              "cursor": null
+            }
+            """;
+
+        var mapped = CleatJsonMapper.MapPipelineSearch(Parse(json), "https://www.cleat.ai");
+        var item = Assert.Single(mapped.Items);
+        Assert.Equal("pur_win", item.Id);
+        Assert.Equal("contract_1", item.OpportunityId);
+        Assert.Equal("won", item.Outcome);
+        Assert.Equal("2026-10-01T00:00:00Z", item.DeadlineDate);
+        Assert.Equal("https://www.cleat.ai/app/pipeline/pur_win", item.CleatusUrl);
+        Assert.True(PipelineCloseoutRules.IsClosed(item));
+    }
+
+    [Fact]
+    public void MapsPipelineColumnsByTitle()
+    {
+        var json = """
+            {
+              "columns": [
+                { "id": "col_won", "title": "Won", "position": 4 },
+                { "id": "col_lost", "title": "lost", "position": 5 }
+              ]
+            }
+            """;
+        var columns = CleatJsonMapper.MapPipelineColumns(Parse(json));
+        Assert.Equal(2, columns.Count);
+        Assert.Equal("col_won", columns[0].Id);
+        Assert.Equal("Won", columns[0].Title);
+        Assert.Equal("col_lost", columns[1].Id);
+    }
+
+    [Fact]
+    public void MapsApiKeyExpiryWithinThirtyDays()
+    {
+        var expires = DateTimeOffset.Parse("2026-12-20T00:00:00Z");
+        var json = $$"""
+            {
+              "apiKeys": [
+                { "id": "key_1", "name": "intranet", "expiresAt": "{{expires:O}}" }
+              ]
+            }
+            """;
+        var status = CleatJsonMapper.MapApiKeyStatus(
+            Parse(json),
+            DateTimeOffset.Parse("2026-12-10T00:00:00Z"));
+        Assert.True(status.ExpiryAvailable);
+        Assert.False(status.Expired);
+        Assert.True(status.WarnWithin30Days);
+        Assert.Equal(10, status.DaysUntilExpiry);
     }
 
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();

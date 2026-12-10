@@ -55,11 +55,30 @@ public sealed class PursuitDto
     public string? Overview { get; init; }
     public string? Description { get; init; }
     public string? Assignee { get; init; }
+    public string? Outcome { get; init; }
     public string? CreatedAt { get; init; }
     public string? LastActivityAt { get; init; }
     public bool LastActivityAvailable { get; init; }
     public string? CleatusUrl { get; init; }
     public string? SourceUrl { get; init; }
+}
+
+public sealed class PipelineColumnDto
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public int Position { get; init; }
+}
+
+public sealed class CleatKeyStatusDto
+{
+    public bool Configured { get; init; }
+    public bool Expired { get; init; }
+    public bool ExpiryAvailable { get; init; }
+    public DateTimeOffset? ExpiresAt { get; init; }
+    public int? DaysUntilExpiry { get; init; }
+    public bool WarnWithin30Days { get; init; }
+    public string? Message { get; init; }
 }
 
 public sealed class PursuitListDto
@@ -78,6 +97,10 @@ public sealed class CloseoutDto
     public string? Note { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
     public DateTimeOffset? CleatusSyncedAt { get; init; }
+    public string? ClosedByUserId { get; init; }
+    public string? ClosedByName { get; init; }
+    public string? ClosedByEmail { get; init; }
+    public DateTimeOffset? ClosedAt { get; init; }
 }
 
 public sealed class PipelineItemDto
@@ -92,6 +115,7 @@ public sealed class PipelineDashboardDto
 {
     public required IReadOnlyList<PipelineItemDto> Items { get; init; }
     public required IReadOnlyList<PipelineItemDto> NeedsCloseOut { get; init; }
+    public required IReadOnlyList<PipelineItemDto> RetryCleatus { get; init; }
     public required PipelineCountsDto Counts { get; init; }
     public bool LastActivityFieldFound { get; init; }
     public bool AssigneeFieldFound { get; init; }

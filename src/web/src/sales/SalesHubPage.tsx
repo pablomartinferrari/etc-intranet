@@ -1,10 +1,11 @@
-import { BriefcaseIcon, Building2Icon, InboxIcon, TrendingUpIcon } from "lucide-react";
+import { BriefcaseIcon, Building2Icon, ClipboardListIcon, InboxIcon, TrendingUpIcon } from "lucide-react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { BrandBar, SignOutButton } from "@/components/brand-bar";
 import { IntranetAppGrid, type IntranetApp } from "@/components/intranet-app-card";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { Button } from "@/components/ui/button";
+import { CleatusKeyBanner } from "../cleatus/CleatusKeyBanner";
 import { RequireAuth } from "../multifamily-lbp/auth/RequireAuth";
 import { PageExplainer } from "./PageExplainer";
 
@@ -22,6 +23,13 @@ const SALES_APPS: IntranetApp[] = [
     description: "Pursued, won, lost, close-out.",
     Icon: TrendingUpIcon,
     accent: "border-green-500",
+  },
+  {
+    to: "/sales/audit",
+    title: "Audit",
+    description: "CLEATUS write log.",
+    Icon: ClipboardListIcon,
+    accent: "border-slate-500",
   },
 ];
 
@@ -48,6 +56,7 @@ function SalesHubPage() {
         </div>
       </div>
       <main className="mx-auto flex w-full max-w-[960px] flex-1 flex-col gap-4 p-4 pb-24 md:p-6">
+        <CleatusKeyBanner />
         <PageExplainer title="Sales">
           <p>
             This is the sales home. Pick Bids (recommended government opportunities
