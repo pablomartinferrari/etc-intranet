@@ -12,6 +12,7 @@ import { isAgenticEnabled } from "./agentic-workspace/api";
 import {
   CleatusOpportunitiesRoute,
   CleatusPipelineRoute,
+  CleatusPromptLibraryRoute,
 } from "./cleatus/CleatusRoutes";
 import { SalesAuditRoute } from "./sales/SalesAuditPage";
 import { FeatureRequestsRoute } from "./sales/FeatureRequestsPage";
@@ -93,7 +94,7 @@ const INTRANET_APPS: IntranetApp[] = [
   {
     to: "/sales",
     title: "Sales",
-    description: "Bids and the pursuit pipeline.",
+    description: "Bids, pipeline, and prompt library.",
     Icon: BriefcaseIcon,
     accent: "border-violet-500",
   },
@@ -248,6 +249,7 @@ export default function App() {
                 <Route path="/requests" element={<FeatureRequestsRoute />} />
                 <Route path="/sales/requests" element={<FeatureRequestsRoute />} />
                 <Route path="/sales/audit" element={<SalesAuditRoute />} />
+                <Route path="/sales/prompts" element={<CleatusPromptLibraryRoute />} />
                 <Route path="/opportunities" element={<CleatusOpportunitiesRoute />} />
                 <Route path="/pipeline" element={<CleatusPipelineRoute />} />
                 <Route path="/*" element={<MultifamilyRoutes />} />

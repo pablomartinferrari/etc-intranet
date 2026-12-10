@@ -1,9 +1,10 @@
-import { Building2Icon, TrendingUpIcon } from "lucide-react";
+import { BookOpenIcon, Building2Icon, TrendingUpIcon } from "lucide-react";
 
 import { RequireAuth } from "../multifamily-lbp/auth/RequireAuth";
 import { CleatusChrome } from "./CleatusChrome";
 import { OpportunitiesPage } from "./pages/OpportunitiesPage";
 import { PipelinePage } from "./pages/PipelinePage";
+import { PromptLibraryPage } from "./pages/PromptLibraryPage";
 
 export function CleatusOpportunitiesRoute(): React.JSX.Element {
   return (
@@ -28,6 +29,20 @@ export function CleatusPipelineRoute(): React.JSX.Element {
         icon={<TrendingUpIcon className="size-7" />}
       >
         <PipelinePage />
+      </CleatusChrome>
+    </RequireAuth>
+  );
+}
+
+export function CleatusPromptLibraryRoute(): React.JSX.Element {
+  return (
+    <RequireAuth>
+      <CleatusChrome
+        title="Prompt library"
+        subtitle="Shared CLEATUS skills and saved searches, with local tags and run stats"
+        icon={<BookOpenIcon className="size-7" />}
+      >
+        <PromptLibraryPage />
       </CleatusChrome>
     </RequireAuth>
   );

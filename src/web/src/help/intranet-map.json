@@ -111,13 +111,13 @@
         "sales home",
         "sales card"
       ],
-      "purpose": "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), or Audit (CLEATUS write log). This page does not list bids itself.",
+      "purpose": "Sales hub. Choose Bids (CLEATUS government opportunities), Pipeline (pursuits and close-outs), Prompt library (shared skills and saved searches), or Audit (CLEATUS write log). This page does not list bids itself.",
       "commonQuestions": [
         "Where is Sales?",
         "What is the Sales hub?",
         "How do I get to Bids or Pipeline?"
       ],
-      "fallbackAnswer": "Sales is the hub for Bids, Pipeline, and Audit. From Home open the Sales card, then choose Bids (CLEATUS opportunities), Pipeline (pursuits and close-out), or Audit (CLEATUS write log). Feature Requests is a separate Home card, with a shortcut from Sales."
+      "fallbackAnswer": "Sales is the hub for Bids, Pipeline, Prompt library, and Audit. From Home open the Sales card, then choose Bids (CLEATUS opportunities), Pipeline (pursuits and close-out), Prompt library (shared skills and saved searches), or Audit (CLEATUS write log). Feature Requests is a separate Home card, with a shortcut from Sales."
     },
     {
       "id": "bids",
@@ -172,6 +172,27 @@
       "fallbackAnswer": "Pipeline is the pursuit board: jobs ETC is already working, with phases triage / preparing / submitted / won / lost / archived, plus close-out. It is not Bids, which lists new CLEATUS opportunities. Open Sales first if you are not sure which you need."
     },
     {
+      "id": "prompt-library",
+      "title": "Prompt library",
+      "path": "/sales/prompts",
+      "aliases": [
+        "prompt library",
+        "prompt library page",
+        "cleatus skills",
+        "saved search",
+        "saved searches",
+        "shared prompts"
+      ],
+      "purpose": "Shared CLEATUS skills (prompt text) and saved searches (filters). Browse, search, and tag-filter. Create, edit, duplicate, or delete. Run a saved search to preview matching bids. Prompt text and filters live in CLEATUS; tags, description, min score, and usage stats stay in intranet Postgres.",
+      "commonQuestions": [
+        "Where is the prompt library?",
+        "Where are saved searches?",
+        "Where are CLEATUS skills?",
+        "How do I run a saved search?"
+      ],
+      "fallbackAnswer": "Prompt library is under Sales. It lists CLEATUS skills and saved searches, with local tags and run stats. Run a saved search to see matching bids. It is not Bids (recommendations) or Pipeline (pursuits)."
+    },
+    {
       "id": "sales-audit",
       "title": "Sales audit",
       "path": "/sales/audit",
@@ -181,12 +202,12 @@
         "cleatus write",
         "write log"
       ],
-      "purpose": "Log of CLEATUS writes from this intranet (close-out today). Shows who, which pursuit, payload summary, and success or failure.",
+      "purpose": "Log of CLEATUS writes from this intranet (close-out, skills, and saved searches). Shows who, which record, payload summary, and success or failure.",
       "commonQuestions": [
         "Where is the sales audit log?",
         "Who closed out a pursuit?"
       ],
-      "fallbackAnswer": "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out is the write recorded in Phase 1."
+      "fallbackAnswer": "Sales audit lists CLEATUS writes saved by the intranet. Open Sales, then Audit. Close-out, skill, and saved-search writes are recorded."
     },
     {
       "id": "requests",

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Intranet.Api.FeatureRequests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 
@@ -60,5 +61,55 @@ public sealed class SalesAccessHandler(IOptions<SalesOptions> options)
         return user.Claims.Any(claim =>
             (claim.Type is ClaimTypes.Role or "roles" or "role")
             && string.Equals(claim.Value, role, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+public static class PromptLibraryAccess
+{
+    public static bool CanCreate(SalesOptions options, ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return false;
+        }
+
+        if (!options.EnforceRoles)
+        {
+            return true;
+        }
+
+        return SalesAccessHandler.HasRole(user, SalesRoles.Write);
+    }
+
+    public static bool CanEdit(
+        SalesOptions options,
+        ClaimsPrincipal user,
+        string? ownerUserId,
+        bool ownedByMe = false)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return false;
+        }
+
+        if (!options.EnforceRoles)
+        {
+            return true;
+        }
+
+        if (SalesAccessHandler.HasRole(user, SalesRoles.Write))
+        {
+            return true;
+        }
+
+        if (ownedByMe)
+        {
+            return true;
+        }
+
+        var actor = FeatureRequestActor.FromUser(user);
+        return !string.IsNullOrWhiteSpace(ownerUserId)
+            && !string.IsNullOrWhiteSpace(actor.ObjectId)
+            && string.Equals(ownerUserId, actor.ObjectId, StringComparison.OrdinalIgnoreCase);
     }
 }

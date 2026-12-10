@@ -132,6 +132,159 @@ export async function fetchSalesAudit(limit = 50): Promise<{ items: SalesAuditEn
   );
 }
 
+export type SkillCategory = {
+  id: string;
+  name: string;
+};
+
+export type SavedSearchFilters = {
+  query?: string | null;
+  naicsCodes?: string | null;
+  setAsides?: string | null;
+  agencies?: string | null;
+  states?: string | null;
+  contractSources?: string | null;
+  postedSince?: string | null;
+  dueBefore?: string | null;
+  status?: string | null;
+  noticeTypes?: string | null;
+  sortBy?: string | null;
+};
+
+export type PromptMeta = {
+  tags: string[];
+  description: string | null;
+  minScore: number | null;
+  createdByUserId: string | null;
+  createdByName: string | null;
+  createdByEmail: string | null;
+  updatedByUserId: string | null;
+  updatedByName: string | null;
+  updatedByEmail: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  runCount: number;
+  lastRunAt: string | null;
+  lastResultCount: number | null;
+  lastAvgScore: number | null;
+  avgScore: number | null;
+  lastInPipelineCount: number | null;
+};
+
+export type PromptLibraryItem = {
+  id: string;
+  type: "skill" | "saved_search" | string;
+  title: string | null;
+  promptText: string | null;
+  categoryId: string | null;
+  isShared: boolean;
+  isOwnedByMe: boolean;
+  notificationsEnabled: boolean;
+  deliveryCadence: string | null;
+  filters: SavedSearchFilters | null;
+  cleatusUrl: string | null;
+  missingFromCleatus: boolean;
+  canEdit: boolean;
+  meta: PromptMeta;
+};
+
+export type PromptLibraryList = {
+  items: PromptLibraryItem[];
+  categories: SkillCategory[];
+  canCreate: boolean;
+};
+
+export type SkillWriteBody = {
+  title?: string;
+  promptText?: string;
+  categoryId?: string | null;
+  isShared?: boolean;
+  description?: string;
+  tags?: string[];
+};
+
+export type SavedSearchWriteBody = {
+  name?: string;
+  filters?: SavedSearchFilters;
+  emailAlerts?: boolean;
+  description?: string;
+  tags?: string[];
+  minScore?: number | null;
+};
+
+export async function fetchSkills(): Promise<PromptLibraryList> {
+  return getJson<PromptLibraryList>("/api/cleat/skills");
+}
+
+export async function createSkill(body: SkillWriteBody): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>("/api/cleat/skills", "POST", body);
+}
+
+export async function updateSkill(id: string, body: SkillWriteBody): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>(
+    `/api/cleat/skills/${encodeURIComponent(id)}`,
+    "PATCH",
+    body,
+  );
+}
+
+export async function deleteSkill(id: string): Promise<void> {
+  await sendJson<unknown>(`/api/cleat/skills/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export async function duplicateSkill(id: string): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>(
+    `/api/cleat/skills/${encodeURIComponent(id)}/duplicate`,
+    "POST",
+  );
+}
+
+export async function fetchSavedSearches(): Promise<PromptLibraryList> {
+  return getJson<PromptLibraryList>("/api/cleat/saved-searches");
+}
+
+export async function createSavedSearch(
+  body: SavedSearchWriteBody,
+): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>("/api/cleat/saved-searches", "POST", body);
+}
+
+export async function updateSavedSearch(
+  id: string,
+  body: SavedSearchWriteBody,
+): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>(
+    `/api/cleat/saved-searches/${encodeURIComponent(id)}`,
+    "PATCH",
+    body,
+  );
+}
+
+export async function deleteSavedSearch(id: string): Promise<void> {
+  await sendJson<unknown>(`/api/cleat/saved-searches/${encodeURIComponent(id)}`, "DELETE");
+}
+
+export async function duplicateSavedSearch(id: string): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>(
+    `/api/cleat/saved-searches/${encodeURIComponent(id)}/duplicate`,
+    "POST",
+  );
+}
+
+export async function runSavedSearch(
+  id: string,
+  cursor?: string | null,
+): Promise<RecommendationList> {
+  const params = new URLSearchParams();
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  const suffix = params.size > 0 ? `?${params.toString()}` : "";
+  return getJson<RecommendationList>(
+    `/api/cleat/saved-searches/${encodeURIComponent(id)}/run${suffix}`,
+  );
+}
+
 export async function fetchOpportunity(id: string): Promise<Opportunity> {
   return getJson<Opportunity>(
     `/api/cleat/opportunities/${encodeURIComponent(id)}`,
@@ -229,6 +382,26 @@ async function getJson<T>(url: string): Promise<T> {
   }
 
   return body as T;
+}
+
+async function sendJson<T>(url: string, method: string, body?: unknown): Promise<T> {
+  const auth = await getApiAuthHeaders();
+  const response = await fetch(url, {
+    method,
+    headers: {
+      ...auth,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  const parsed = await readBody(response);
+  if (!response.ok) {
+    throw new CleatApiError(response.status, parsed as CleatErrorBody);
+  }
+  return parsed as T;
 }
 
 async function readBody(response: Response): Promise<unknown> {

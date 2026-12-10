@@ -57,6 +57,7 @@ builder.Services.AddHttpClient<CleatClient>((sp, client) =>
 });
 builder.Services.AddScoped<SalesAuditService>();
 builder.Services.AddScoped<PipelineService>();
+builder.Services.AddScoped<PromptLibraryService>();
 builder.Services.AddScoped<IFeatureRequestLlm, OllamaFeatureRequestLlm>();
 builder.Services.Configure<FeatureRequestOptions>(
     builder.Configuration.GetSection(FeatureRequestOptions.SectionName));
@@ -384,6 +385,128 @@ app.MapPost("/api/cleat/pursuits/{id}/close-out", async (
     }
 }).RequireAuthorization(SalesRoles.PolicyWrite);
 
+app.MapGet("/api/cleat/skills", async (
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    try
+    {
+        return Results.Ok(await prompts.ListSkillsAsync(user, cancellationToken));
+    }
+    catch (Exception ex) when (ex is CleatNotConfiguredException or CleatUpstreamException)
+    {
+        return MapCleatError(ex);
+    }
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/skills", async (
+    SkillWriteRequest request,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(() => prompts.CreateSkillAsync(request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPatch("/api/cleat/skills/{id}", async (
+    string id,
+    SkillWriteRequest request,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(() => prompts.UpdateSkillAsync(id, request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapDelete("/api/cleat/skills/{id}", async (
+    string id,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(async () =>
+    {
+        await prompts.DeleteSkillAsync(id, user, cancellationToken);
+        return Results.NoContent();
+    });
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/skills/{id}/duplicate", async (
+    string id,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(() => prompts.DuplicateSkillAsync(id, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/saved-searches", async (
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    try
+    {
+        return Results.Ok(await prompts.ListSavedSearchesAsync(user, cancellationToken));
+    }
+    catch (Exception ex) when (ex is CleatNotConfiguredException or CleatUpstreamException)
+    {
+        return MapCleatError(ex);
+    }
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/saved-searches", async (
+    SavedSearchWriteRequest request,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(() => prompts.CreateSavedSearchAsync(request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPatch("/api/cleat/saved-searches/{id}", async (
+    string id,
+    SavedSearchWriteRequest request,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(() => prompts.UpdateSavedSearchAsync(id, request, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapDelete("/api/cleat/saved-searches/{id}", async (
+    string id,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(async () =>
+    {
+        await prompts.DeleteSavedSearchAsync(id, user, cancellationToken);
+        return Results.NoContent();
+    });
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapPost("/api/cleat/saved-searches/{id}/duplicate", async (
+    string id,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken) =>
+{
+    return await MapPromptLibraryCall(() => prompts.DuplicateSavedSearchAsync(id, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
+app.MapGet("/api/cleat/saved-searches/{id}/run", async (
+    string id,
+    PromptLibraryService prompts,
+    ClaimsPrincipal user,
+    CancellationToken cancellationToken,
+    string? cursor) =>
+{
+    return await MapPromptLibraryCall(() => prompts.RunSavedSearchAsync(id, cursor, user, cancellationToken));
+}).RequireAuthorization(SalesRoles.PolicyRead);
+
 app.MapPost("/api/feature-requests", async (
     CreateFeatureRequestBody body,
     FeatureRequestService features,
@@ -517,6 +640,37 @@ app.MapGet("/api/me", [Authorize] (ClaimsPrincipal user) =>
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+static async Task<IResult> MapPromptLibraryCall<T>(Func<Task<T>> action)
+{
+    try
+    {
+        var result = await action();
+        return result is IResult http ? http : Results.Ok(result);
+    }
+    catch (PromptLibraryForbiddenException ex)
+    {
+        return Results.Json(
+            new CleatErrorResponse { Error = "forbidden", Message = ex.Message },
+            statusCode: StatusCodes.Status403Forbidden);
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.Json(
+            new CleatErrorResponse { Error = "cleat_not_found", Message = ex.Message },
+            statusCode: StatusCodes.Status404NotFound);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.Json(
+            new CleatErrorResponse { Error = "invalid_prompt", Message = ex.Message },
+            statusCode: StatusCodes.Status400BadRequest);
+    }
+    catch (Exception ex) when (ex is CleatNotConfiguredException or CleatUpstreamException)
+    {
+        return MapCleatError(ex);
+    }
+}
 
 static IResult MapCleatError(Exception ex) => ex switch
 {

@@ -18,6 +18,7 @@ public sealed partial class CleatClient(
 
     private const int MaxAttempts = 4;
     private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(5);
+    private int _cacheEpoch;
 
     private static readonly JsonDocumentOptions ParseOptions = new()
     {
@@ -164,6 +165,270 @@ public sealed partial class CleatClient(
         }
     }
 
+    public async Task<SkillListDto> ListSkillsAsync(
+        string? search,
+        string? cursor,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        var query = new Dictionary<string, string?>
+        {
+            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query["search"] = search;
+        }
+
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            query["cursor"] = cursor;
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Get,
+            QueryHelpers.AddQueryString("v1/skills", query),
+            body: null,
+            cancellationToken);
+        return CleatJsonMapper.MapSkills(document.RootElement.Clone());
+    }
+
+    public async Task<SkillDto> CreateSkillAsync(
+        string title,
+        string promptText,
+        string? categoryId,
+        bool isShared,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        var payload = new System.Text.Json.Nodes.JsonObject
+        {
+            ["title"] = title,
+            ["prompt_text"] = promptText,
+            ["is_shared"] = isShared,
+        };
+        if (!string.IsNullOrWhiteSpace(categoryId))
+        {
+            payload["category_id"] = categoryId;
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Post,
+            "v1/skills",
+            payload.ToJsonString(),
+            cancellationToken);
+        return CleatJsonMapper.TryMapSkill(document.RootElement.Clone())
+            ?? throw new CleatUpstreamException("CLEATUS did not return the saved skill.", 502);
+    }
+
+    public async Task<SkillDto> UpdateSkillAsync(
+        string skillId,
+        string? title,
+        string? promptText,
+        string? categoryId,
+        bool? isShared,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        if (!IsValidOpportunityId(skillId))
+        {
+            throw new CleatUpstreamException("Skill id looks invalid.", 400, "invalid_skill_id");
+        }
+
+        var payload = new System.Text.Json.Nodes.JsonObject();
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            payload["title"] = title;
+        }
+
+        if (!string.IsNullOrWhiteSpace(promptText))
+        {
+            payload["prompt_text"] = promptText;
+        }
+
+        if (categoryId is not null)
+        {
+            payload["category_id"] = string.IsNullOrWhiteSpace(categoryId) ? null : categoryId;
+        }
+
+        if (isShared is not null)
+        {
+            payload["is_shared"] = isShared.Value;
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Patch,
+            "v1/skills/" + Uri.EscapeDataString(skillId),
+            payload.ToJsonString(),
+            cancellationToken);
+        return CleatJsonMapper.TryMapSkill(document.RootElement.Clone())
+            ?? throw new CleatUpstreamException("CLEATUS did not return the updated skill.", 502);
+    }
+
+    public async Task DeleteSkillAsync(string skillId, CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        if (!IsValidOpportunityId(skillId))
+        {
+            throw new CleatUpstreamException("Skill id looks invalid.", 400, "invalid_skill_id");
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Delete,
+            "v1/skills/" + Uri.EscapeDataString(skillId),
+            body: null,
+            cancellationToken);
+    }
+
+    public async Task<SavedSearchListDto> ListSavedSearchesAsync(
+        string? cursor,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        var query = new Dictionary<string, string?>
+        {
+            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            query["cursor"] = cursor;
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Get,
+            QueryHelpers.AddQueryString("v1/saved-searches", query),
+            body: null,
+            cancellationToken);
+        return CleatJsonMapper.MapSavedSearches(document.RootElement.Clone());
+    }
+
+    public async Task<SavedSearchDto> CreateSavedSearchAsync(
+        string name,
+        SavedSearchFiltersDto filters,
+        bool notificationsEnabled,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        var payload = new System.Text.Json.Nodes.JsonObject
+        {
+            ["name"] = name,
+            ["filters"] = FiltersToJson(filters),
+            ["notifications_enabled"] = notificationsEnabled,
+        };
+        if (notificationsEnabled)
+        {
+            payload["delivery_cadence"] = "daily";
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Post,
+            "v1/saved-searches",
+            payload.ToJsonString(),
+            cancellationToken);
+        return CleatJsonMapper.TryMapSavedSearch(document.RootElement.Clone())
+            ?? throw new CleatUpstreamException("CLEATUS did not return the saved search.", 502);
+    }
+
+    public async Task<SavedSearchDto> UpdateSavedSearchAsync(
+        string savedSearchId,
+        string? name,
+        SavedSearchFiltersDto? filters,
+        bool? notificationsEnabled,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        if (!IsValidOpportunityId(savedSearchId))
+        {
+            throw new CleatUpstreamException("Saved search id looks invalid.", 400, "invalid_saved_search_id");
+        }
+
+        var payload = new System.Text.Json.Nodes.JsonObject();
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            payload["name"] = name;
+        }
+
+        if (filters is not null)
+        {
+            payload["filters"] = FiltersToJson(filters);
+            payload["filter_mode"] = "replace";
+        }
+
+        if (notificationsEnabled is not null)
+        {
+            payload["notifications_enabled"] = notificationsEnabled.Value;
+            if (notificationsEnabled.Value)
+            {
+                payload["delivery_cadence"] = "daily";
+            }
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Patch,
+            "v1/saved-searches/" + Uri.EscapeDataString(savedSearchId),
+            payload.ToJsonString(),
+            cancellationToken);
+        return CleatJsonMapper.TryMapSavedSearch(document.RootElement.Clone())
+            ?? throw new CleatUpstreamException("CLEATUS did not return the updated saved search.", 502);
+    }
+
+    public async Task DeleteSavedSearchAsync(string savedSearchId, CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        if (!IsValidOpportunityId(savedSearchId))
+        {
+            throw new CleatUpstreamException("Saved search id looks invalid.", 400, "invalid_saved_search_id");
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Delete,
+            "v1/saved-searches/" + Uri.EscapeDataString(savedSearchId),
+            body: null,
+            cancellationToken);
+    }
+
+    public async Task<RecommendationListDto> SearchOpportunitiesAsync(
+        SavedSearchFiltersDto filters,
+        double? minScore,
+        int limit,
+        string? cursor,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        var query = new Dictionary<string, string?>
+        {
+            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        };
+        AddQuery(query, "query", filters.Query);
+        AddQuery(query, "naics_codes", filters.NaicsCodes);
+        AddQuery(query, "set_asides", filters.SetAsides);
+        AddQuery(query, "agencies", filters.Agencies);
+        AddQuery(query, "states", filters.States);
+        AddQuery(query, "posted_since", filters.PostedSince);
+        AddQuery(query, "due_before", filters.DueBefore);
+        AddQuery(query, "status", filters.Status);
+        AddQuery(query, "notice_type", FirstCsv(filters.NoticeTypes));
+        AddQuery(query, "sort_by", filters.SortBy);
+        if (minScore is not null)
+        {
+            query["min_score"] = minScore.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            query["cursor"] = cursor;
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Get,
+            QueryHelpers.AddQueryString("v1/opportunities/search", query),
+            body: null,
+            cancellationToken);
+        return CleatJsonMapper.MapOpportunitySearch(document.RootElement.Clone(), _options.AppBaseUrl);
+    }
+
     public async Task UpdatePursuitAsync(
         string pursuitId,
         string? columnId,
@@ -212,7 +477,7 @@ public sealed partial class CleatClient(
         string? body,
         CancellationToken cancellationToken)
     {
-        var cacheKey = "cleat:" + method.Method + ":" + relativeUrl;
+        var cacheKey = "cleat:" + Volatile.Read(ref _cacheEpoch) + ":" + method.Method + ":" + relativeUrl;
         if (method == HttpMethod.Get
             && cache.TryGetValue(cacheKey, out string? cachedJson)
             && !string.IsNullOrWhiteSpace(cachedJson))
@@ -300,6 +565,10 @@ public sealed partial class CleatClient(
                 if (method == HttpMethod.Get)
                 {
                     cache.Set(cacheKey, json, ReadCacheDuration);
+                }
+                else
+                {
+                    Interlocked.Increment(ref _cacheEpoch);
                 }
 
                 return document;
@@ -431,6 +700,50 @@ public sealed partial class CleatClient(
         }
 
         return null;
+    }
+
+    private static System.Text.Json.Nodes.JsonObject FiltersToJson(SavedSearchFiltersDto filters)
+    {
+        var obj = new System.Text.Json.Nodes.JsonObject();
+        AddJson(obj, "query", filters.Query);
+        AddJson(obj, "naics_codes", filters.NaicsCodes);
+        AddJson(obj, "set_asides", filters.SetAsides);
+        AddJson(obj, "agencies", filters.Agencies);
+        AddJson(obj, "states", filters.States);
+        AddJson(obj, "contract_sources", filters.ContractSources);
+        AddJson(obj, "posted_since", filters.PostedSince);
+        AddJson(obj, "due_before", filters.DueBefore);
+        AddJson(obj, "status", filters.Status);
+        AddJson(obj, "notice_types", filters.NoticeTypes);
+        AddJson(obj, "sort_by", filters.SortBy);
+        return obj;
+    }
+
+    private static void AddJson(System.Text.Json.Nodes.JsonObject obj, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            obj[key] = value.Trim();
+        }
+    }
+
+    private static void AddQuery(Dictionary<string, string?> query, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            query[key] = value.Trim();
+        }
+    }
+
+    private static string? FirstCsv(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var first = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return first.Length == 0 ? null : first[0];
     }
 
     private static string SafePath(string relativeUrl)

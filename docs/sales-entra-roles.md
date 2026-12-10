@@ -2,16 +2,16 @@
 
 Phase 1 adds two application roles on the **API** app registration. The SPA does not need its own copies. Assign them in Entra **before** setting `Sales__EnforceRoles=true`.
 
-Until that flag is true, every signed-in user keeps the current Sales access (Bids, Pipeline, close-out).
+Until that flag is true, every signed-in user keeps the current Sales access (Bids, Pipeline, Prompt library, close-out).
 
 ## Roles
 
 | Value | Who | What it allows |
 |-------|-----|----------------|
-| `Sales.Read` | Staff who should see Bids and Pipeline | GET recommendations, opportunity detail, pipeline, CLEATUS status |
-| `Sales.Write` | Staff who close out pursuits | Everything in Read, plus POST close-out and GET `/api/cleat/audit` |
+| `Sales.Read` | Staff who should see Bids, Pipeline, and Prompt library | GET recommendations, opportunity detail, pipeline, CLEATUS status, skills, saved searches, run search |
+| `Sales.Write` | Staff who close out pursuits and create shared prompts | Everything in Read, plus POST close-out, GET `/api/cleat/audit`, and create/duplicate prompts |
 
-`Sales.Write` implies read. A user with only `Sales.Read` cannot close out or view the audit log once enforcement is on.
+`Sales.Write` implies read. A user with only `Sales.Read` cannot close out, view the audit log, or create prompts once enforcement is on. They can still edit or delete a skill or saved search they own.
 
 ## API app registration manifest
 

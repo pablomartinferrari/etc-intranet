@@ -15,6 +15,7 @@ public class IntranetMapTests
     [InlineData("how do I sign in with Microsoft?", "signin")]
     [InlineData("what is this Help panel?", "help")]
     [InlineData("where is the sales hub?", "sales")]
+    [InlineData("where is the prompt library?", "prompt-library")]
     [InlineData("add knowledge", "agent-sources")]
     [InlineData("connect sharepoint", "agent-sources")]
     [InlineData("add sharepoint folder", "chat")]

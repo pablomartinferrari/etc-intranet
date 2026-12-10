@@ -131,6 +131,96 @@ public class CleatClientTests
     }
 
     [Fact]
+    public async Task CreateSavedSearchSendsNotificationsEnabledFalseByDefault()
+    {
+        var handler = new QueueHandler();
+        handler.EnqueueJson("""{ "saved_search": { "id": "ss_1", "name": "Army", "filters": { "query": "lab" }, "notifications_enabled": false } }""");
+        var client = CreateClient(handler, apiKey: "unit-test-placeholder-key");
+
+        var created = await client.CreateSavedSearchAsync(
+            "Army",
+            new SavedSearchFiltersDto { Query = "lab", NoticeTypes = "solicitation,award" },
+            notificationsEnabled: false,
+            CancellationToken.None);
+
+        Assert.Equal("ss_1", created.Id);
+        Assert.False(created.NotificationsEnabled);
+        var body = Assert.Single(handler.Bodies);
+        Assert.Contains("\"notifications_enabled\":false", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("delivery_cadence", body, StringComparison.Ordinal);
+        Assert.Contains("\"name\":\"Army\"", body, StringComparison.Ordinal);
+        Assert.Contains("\"query\":\"lab\"", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateSavedSearchEnablesDailyAlertsWhenRequested()
+    {
+        var handler = new QueueHandler();
+        handler.EnqueueJson("""{ "saved_search": { "id": "ss_2", "name": "Alert", "filters": {}, "notifications_enabled": true, "delivery_cadence": "daily" } }""");
+        var client = CreateClient(handler, apiKey: "unit-test-placeholder-key");
+
+        await client.CreateSavedSearchAsync(
+            "Alert",
+            new SavedSearchFiltersDto(),
+            notificationsEnabled: true,
+            CancellationToken.None);
+
+        var body = Assert.Single(handler.Bodies);
+        Assert.Contains("\"notifications_enabled\":true", body, StringComparison.Ordinal);
+        Assert.Contains("\"delivery_cadence\":\"daily\"", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchOpportunitiesUsesSingularNoticeTypeMinScoreAndSkipsContractSources()
+    {
+        var handler = new QueueHandler();
+        handler.EnqueueJson("""{ "results": [ { "id": "contract_hit", "title": "Hit", "match_score": 82 } ] }""");
+        var client = CreateClient(handler, apiKey: "unit-test-placeholder-key");
+
+        var result = await client.SearchOpportunitiesAsync(
+            new SavedSearchFiltersDto
+            {
+                Query = "sampling",
+                NoticeTypes = "solicitation,award",
+                ContractSources = "sam",
+                NaicsCodes = "541620",
+            },
+            minScore: 75,
+            limit: 20,
+            cursor: null,
+            CancellationToken.None);
+
+        Assert.Equal("contract_hit", Assert.Single(result.Items).Id);
+        var uri = Assert.Single(handler.Requests).RequestUri!;
+        Assert.Contains("/v1/opportunities/search", uri.AbsolutePath, StringComparison.Ordinal);
+        Assert.Contains("notice_type=solicitation", uri.Query, StringComparison.Ordinal);
+        Assert.DoesNotContain("notice_types", uri.Query, StringComparison.Ordinal);
+        Assert.DoesNotContain("contract_sources", uri.Query, StringComparison.Ordinal);
+        Assert.Contains("min_score=75", uri.Query, StringComparison.Ordinal);
+        Assert.Contains("query=sampling", uri.Query, StringComparison.Ordinal);
+        Assert.Contains("naics_codes=541620", uri.Query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CreateSkillBustsSubsequentListCache()
+    {
+        var handler = new QueueHandler();
+        handler.EnqueueJson("""{ "results": [ { "id": "skill_old", "title": "Old", "prompt_text": "a" } ] }""");
+        handler.EnqueueJson("""{ "skill": { "id": "skill_new", "title": "New", "prompt_text": "b", "is_owned_by_me": true } }""");
+        handler.EnqueueJson("""{ "results": [ { "id": "skill_old" }, { "id": "skill_new" } ] }""");
+        var client = CreateClient(handler, apiKey: "unit-test-placeholder-key");
+
+        var first = await client.ListSkillsAsync(null, null, 50, CancellationToken.None);
+        await client.CreateSkillAsync("New", "b", null, true, CancellationToken.None);
+        var second = await client.ListSkillsAsync(null, null, 50, CancellationToken.None);
+
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal("skill_old", Assert.Single(first.Items).Id);
+        Assert.Equal(2, second.Items.Count);
+        Assert.Equal(HttpMethod.Post, handler.Requests[1].Method);
+    }
+
+    [Fact]
     public void RejectsUnsafeOpportunityIds()
     {
         Assert.False(CleatClient.IsValidOpportunityId("../secret"));

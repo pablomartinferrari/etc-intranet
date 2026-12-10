@@ -118,6 +118,202 @@ public static class CleatJsonMapper
         };
     }
 
+    public static SkillListDto MapSkills(JsonElement root)
+    {
+        JsonElement payload = root;
+        if (root.ValueKind == JsonValueKind.Object && TryGetIgnoreCase(root, "skill", out var wrapped)
+            && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            payload = wrapped;
+        }
+
+        var items = new List<SkillDto>();
+        if (payload.ValueKind == JsonValueKind.Object
+            && TryGetIgnoreCase(payload, "id", out _)
+            && !TryGetIgnoreCase(payload, "results", out _)
+            && !TryGetIgnoreCase(payload, "categories", out _))
+        {
+            var one = TryMapSkill(payload);
+            if (one is not null)
+            {
+                items.Add(one);
+            }
+        }
+        else
+        {
+            foreach (var element in EnumerateItems(payload.ValueKind == JsonValueKind.Undefined ? root : payload))
+            {
+                var mapped = TryMapSkill(element);
+                if (mapped is not null)
+                {
+                    items.Add(mapped);
+                }
+            }
+        }
+
+        var categories = new List<SkillCategoryDto>();
+        if (root.ValueKind == JsonValueKind.Object
+            && TryGetIgnoreCase(root, "categories", out var cats)
+            && cats.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in cats.EnumerateArray())
+            {
+                var fields = IndexObject(item);
+                var id = ReadString(fields, "id");
+                var name = ReadString(fields, "name", "title") ?? id;
+                if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(name))
+                {
+                    categories.Add(new SkillCategoryDto { Id = id, Name = name });
+                }
+            }
+        }
+
+        return new SkillListDto
+        {
+            Items = items,
+            Categories = categories,
+            HasMore = ReadBool(IndexObject(root), "hasmore", "has_more") ?? false,
+            NextCursor = ReadString(IndexObject(root), "cursor", "nextcursor", "next_cursor"),
+        };
+    }
+
+    public static SkillDto? TryMapSkill(JsonElement root)
+    {
+        if (root.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        if (TryGetIgnoreCase(root, "skill", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            root = wrapped;
+        }
+
+        var fields = IndexObject(root);
+        var id = ReadString(fields, "id", "skillid", "skill_id");
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        return new SkillDto
+        {
+            Id = id,
+            Title = ReadString(fields, "title", "name"),
+            PromptText = ReadString(fields, "prompttext", "prompt_text", "prompt"),
+            CategoryId = ReadString(fields, "categoryid", "category_id"),
+            IsShared = ReadBool(fields, "isshared", "is_shared") ?? false,
+            IsFavorite = ReadBool(fields, "isfavorite", "is_favorite") ?? false,
+            IsOwnedByMe = ReadBool(fields, "isownedbyme", "is_owned_by_me") ?? false,
+            CleatusUrl = ReadString(fields, "viewurl", "view_url"),
+        };
+    }
+
+    public static SavedSearchListDto MapSavedSearches(JsonElement root)
+    {
+        JsonElement payload = root;
+        if (root.ValueKind == JsonValueKind.Object
+            && TryGetIgnoreCase(root, "saved_search", out var wrapped)
+            && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            payload = wrapped;
+        }
+
+        var items = new List<SavedSearchDto>();
+        if (payload.ValueKind == JsonValueKind.Object
+            && TryGetIgnoreCase(payload, "id", out _)
+            && !TryGetIgnoreCase(payload, "results", out _))
+        {
+            var one = TryMapSavedSearch(payload);
+            if (one is not null)
+            {
+                items.Add(one);
+            }
+        }
+        else
+        {
+            foreach (var element in EnumerateItems(payload.ValueKind == JsonValueKind.Undefined ? root : payload))
+            {
+                var mapped = TryMapSavedSearch(element);
+                if (mapped is not null)
+                {
+                    items.Add(mapped);
+                }
+            }
+        }
+
+        return new SavedSearchListDto
+        {
+            Items = items,
+            HasMore = ReadBool(IndexObject(root), "hasmore", "has_more") ?? false,
+            NextCursor = ReadString(IndexObject(root), "cursor", "nextcursor", "next_cursor"),
+        };
+    }
+
+    public static SavedSearchDto? TryMapSavedSearch(JsonElement root)
+    {
+        if (root.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        if (TryGetIgnoreCase(root, "saved_search", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object)
+        {
+            root = wrapped;
+        }
+
+        var fields = IndexObject(root);
+        var id = ReadString(fields, "id", "savedsearchid", "saved_search_id");
+        var name = ReadString(fields, "name", "title");
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        SavedSearchFiltersDto filters = new();
+        if (TryGetIgnoreCase(root, "filters", out var filterElement) && filterElement.ValueKind == JsonValueKind.Object)
+        {
+            filters = MapSavedSearchFilters(filterElement);
+        }
+
+        return new SavedSearchDto
+        {
+            Id = id,
+            Name = name,
+            Filters = filters,
+            NotificationsEnabled = ReadBool(fields, "notificationsenabled", "notifications_enabled") ?? false,
+            DeliveryCadence = ReadString(fields, "deliverycadence", "delivery_cadence"),
+            CleatusUrl = ReadString(fields, "viewurl", "view_url"),
+        };
+    }
+
+    public static SavedSearchFiltersDto MapSavedSearchFilters(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return new SavedSearchFiltersDto();
+        }
+
+        var fields = IndexObject(root);
+        return new SavedSearchFiltersDto
+        {
+            Query = ReadFilterValue(fields, "query"),
+            NaicsCodes = ReadFilterValue(fields, "naics_codes", "naicscodes", "naics"),
+            SetAsides = ReadFilterValue(fields, "set_asides", "setasides", "set_aside"),
+            Agencies = ReadFilterValue(fields, "agencies", "agency"),
+            States = ReadFilterValue(fields, "states", "state"),
+            ContractSources = ReadFilterValue(fields, "contract_sources", "contractsources"),
+            PostedSince = ReadFilterValue(fields, "posted_since", "postedsince"),
+            DueBefore = ReadFilterValue(fields, "due_before", "duebefore"),
+            Status = ReadFilterValue(fields, "status"),
+            NoticeTypes = ReadFilterValue(fields, "notice_types", "noticetypes", "notice_type"),
+            SortBy = ReadFilterValue(fields, "sort_by", "sortby"),
+        };
+    }
+
+    public static RecommendationListDto MapOpportunitySearch(JsonElement root, string appBaseUrl) =>
+        MapRecommendations(root, appBaseUrl);
+
     public static IReadOnlyList<PipelineColumnDto> MapPipelineColumns(JsonElement root)
     {
         var columns = new List<PipelineColumnDto>();
@@ -803,4 +999,37 @@ public static class CleatJsonMapper
 
     private static string? FirstNonBlank(params string?[] values) =>
         values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+
+    private static string? ReadFilterValue(Dictionary<string, JsonElement> fields, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!(fields.TryGetValue(name, out var value) || fields.TryGetValue(Normalize(name), out value)))
+            {
+                continue;
+            }
+
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                var parts = value.EnumerateArray()
+                    .Select(Stringify)
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToArray();
+                if (parts.Length > 0)
+                {
+                    return string.Join(",", parts);
+                }
+
+                continue;
+            }
+
+            var text = Stringify(value);
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                return text.Trim();
+            }
+        }
+
+        return null;
+    }
 }

@@ -252,6 +252,153 @@ public class CleatJsonMapperTests
     }
 
     [Fact]
+    public void MapsSkillsListCategoriesAndPromptText()
+    {
+        var json = """
+            {
+              "categories": [
+                { "id": "cat_capture", "name": "Capture" }
+              ],
+              "results": [
+                {
+                  "id": "skill_abc",
+                  "title": "NAICS capture",
+                  "prompt_text": "Prefer 541620",
+                  "category_id": "cat_capture",
+                  "is_shared": true,
+                  "is_favorite": false,
+                  "is_owned_by_me": true,
+                  "view_url": "https://www.cleat.ai/app/skills/skill_abc"
+                }
+              ],
+              "has_more": true,
+              "cursor": "skill_cur"
+            }
+            """;
+
+        var mapped = CleatJsonMapper.MapSkills(Parse(json));
+        Assert.True(mapped.HasMore);
+        Assert.Equal("skill_cur", mapped.NextCursor);
+        var category = Assert.Single(mapped.Categories);
+        Assert.Equal("cat_capture", category.Id);
+        Assert.Equal("Capture", category.Name);
+        var skill = Assert.Single(mapped.Items);
+        Assert.Equal("skill_abc", skill.Id);
+        Assert.Equal("NAICS capture", skill.Title);
+        Assert.Equal("Prefer 541620", skill.PromptText);
+        Assert.Equal("cat_capture", skill.CategoryId);
+        Assert.True(skill.IsShared);
+        Assert.True(skill.IsOwnedByMe);
+        Assert.Equal("https://www.cleat.ai/app/skills/skill_abc", skill.CleatusUrl);
+    }
+
+    [Fact]
+    public void MapsWrappedSkillCreateResponse()
+    {
+        var mapped = CleatJsonMapper.TryMapSkill(Parse("""
+            {
+              "skill": {
+                "id": "skill_new",
+                "title": "Shared prompt",
+                "prompt_text": "Look for lab work",
+                "is_shared": true,
+                "is_owned_by_me": true
+              },
+              "already_saved": false
+            }
+            """));
+        Assert.NotNull(mapped);
+        Assert.Equal("skill_new", mapped.Id);
+        Assert.Equal("Shared prompt", mapped.Title);
+        Assert.Equal("Look for lab work", mapped.PromptText);
+        Assert.True(mapped.IsShared);
+        Assert.True(mapped.IsOwnedByMe);
+    }
+
+    [Fact]
+    public void MapsSavedSearchesFiltersAndNotifications()
+    {
+        var json = """
+            {
+              "results": [
+                {
+                  "id": "ss_1",
+                  "name": "Army lab",
+                  "filters": {
+                    "query": "sampling",
+                    "naics_codes": ["541620", "541330"],
+                    "notice_type": "solicitation",
+                    "states": "MS,LA",
+                    "contract_sources": "sam"
+                  },
+                  "notifications_enabled": true,
+                  "delivery_cadence": "daily",
+                  "view_url": "https://www.cleat.ai/app/saved-searches/ss_1"
+                }
+              ],
+              "has_more": false
+            }
+            """;
+
+        var mapped = CleatJsonMapper.MapSavedSearches(Parse(json));
+        var item = Assert.Single(mapped.Items);
+        Assert.Equal("ss_1", item.Id);
+        Assert.Equal("Army lab", item.Name);
+        Assert.Equal("sampling", item.Filters.Query);
+        Assert.Equal("541620,541330", item.Filters.NaicsCodes);
+        Assert.Equal("solicitation", item.Filters.NoticeTypes);
+        Assert.Equal("MS,LA", item.Filters.States);
+        Assert.Equal("sam", item.Filters.ContractSources);
+        Assert.True(item.NotificationsEnabled);
+        Assert.Equal("daily", item.DeliveryCadence);
+        Assert.Equal("https://www.cleat.ai/app/saved-searches/ss_1", item.CleatusUrl);
+    }
+
+    [Fact]
+    public void MapsWrappedSavedSearchCreateResponse()
+    {
+        var mapped = CleatJsonMapper.TryMapSavedSearch(Parse("""
+            {
+              "saved_search": {
+                "id": "ss_new",
+                "name": "Quiet search",
+                "filters": { "query": "lead" },
+                "notifications_enabled": false
+              }
+            }
+            """));
+        Assert.NotNull(mapped);
+        Assert.Equal("ss_new", mapped.Id);
+        Assert.Equal("Quiet search", mapped.Name);
+        Assert.Equal("lead", mapped.Filters.Query);
+        Assert.False(mapped.NotificationsEnabled);
+    }
+
+    [Fact]
+    public void MapsOpportunitySearchTheSameAsRecommendations()
+    {
+        var json = """
+            {
+              "results": [
+                {
+                  "id": "contract_search",
+                  "title": "Search hit",
+                  "match_score": 77,
+                  "view_url": "https://www.cleat.ai/app/contracts/contract_search"
+                }
+              ],
+              "has_more": false
+            }
+            """;
+        var mapped = CleatJsonMapper.MapOpportunitySearch(Parse(json), "https://www.cleat.ai");
+        var item = Assert.Single(mapped.Items);
+        Assert.Equal("contract_search", item.Id);
+        Assert.Equal("Search hit", item.Title);
+        Assert.Equal(77, item.Score);
+        Assert.Equal("https://www.cleat.ai/app/contracts/contract_search", item.CleatusUrl);
+    }
+
+    [Fact]
     public void MapsApiKeyExpiryWithinThirtyDays()
     {
         var expires = DateTimeOffset.Parse("2026-12-20T00:00:00Z");
