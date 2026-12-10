@@ -13,4 +13,22 @@ public sealed class SalesOptions
     /// When true, reads need Sales.Read or Sales.Write; close-out and other writes need Sales.Write.
     /// </summary>
     public bool EnforceRoles { get; set; }
+
+    public SalesTestBenchOptions TestBench { get; set; } = new();
+}
+
+/// <summary>
+/// Prompt test bench. Off by default until AI spend is approved.
+/// Bind as <c>Sales__TestBench__Enabled</c> / <c>Sales__TestBench__WorkflowsEnabled</c>.
+/// </summary>
+public sealed class SalesTestBenchOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Optional CLEATUS workflow runs that spend credits. Default off.</summary>
+    public bool WorkflowsEnabled { get; set; }
+
+    public int DefaultVariationCount { get; set; } = 3;
+
+    public int MaxVariationCount { get; set; } = 5;
 }

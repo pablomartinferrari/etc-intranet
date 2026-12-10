@@ -13,6 +13,7 @@ import {
   CleatusOpportunitiesRoute,
   CleatusPipelineRoute,
   CleatusPromptLibraryRoute,
+  CleatusTestBenchRoute,
 } from "./cleatus/CleatusRoutes";
 import { SalesAuditRoute } from "./sales/SalesAuditPage";
 import { FeatureRequestsRoute } from "./sales/FeatureRequestsPage";
@@ -250,6 +251,7 @@ export default function App() {
                 <Route path="/sales/requests" element={<FeatureRequestsRoute />} />
                 <Route path="/sales/audit" element={<SalesAuditRoute />} />
                 <Route path="/sales/prompts" element={<CleatusPromptLibraryRoute />} />
+                <Route path="/sales/test-bench" element={<CleatusTestBenchRoute />} />
                 <Route path="/opportunities" element={<CleatusOpportunitiesRoute />} />
                 <Route path="/pipeline" element={<CleatusPipelineRoute />} />
                 <Route path="/*" element={<MultifamilyRoutes />} />

@@ -12,6 +12,7 @@ public class HelpAskServiceTests
     [InlineData("new chat", "/knowledge", "Chat")]
     [InlineData("Where are bids?", "/opportunities", "Bids")]
     [InlineData("Where is the prompt library?", "/sales/prompts", "Prompt library")]
+    [InlineData("Where is the prompt test bench?", "/sales/test-bench", "Prompt test bench")]
     [InlineData("How do I request a feature?", "/requests", "Feature Requests")]
     [InlineData("request a change", "/requests", "Feature Requests")]
     [InlineData("lead inspection", "/lead-inspection", "Lead")]
@@ -290,6 +291,7 @@ public class HelpAskServiceTests
             "/pipeline",
             "/sales/audit",
             "/sales/prompts",
+            "/sales/test-bench",
             "/requests",
             "/sales/requests",
             "/knowledge/sources",

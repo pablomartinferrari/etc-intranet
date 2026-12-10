@@ -399,7 +399,7 @@ public sealed partial class CleatClient(
         EnsureConfigured();
         var query = new Dictionary<string, string?>
         {
-            ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["limit"] = Math.Clamp(limit, 1, 50).ToString(System.Globalization.CultureInfo.InvariantCulture),
         };
         AddQuery(query, "query", filters.Query);
         AddQuery(query, "naics_codes", filters.NaicsCodes);
@@ -427,6 +427,96 @@ public sealed partial class CleatClient(
             body: null,
             cancellationToken);
         return CleatJsonMapper.MapOpportunitySearch(document.RootElement.Clone(), _options.AppBaseUrl);
+    }
+
+    public async Task<TestBenchCreditDto> GetCreditsAsync(CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        using var document = await SendAsync(
+            HttpMethod.Get,
+            "v1/credits",
+            body: null,
+            cancellationToken);
+        return CleatJsonMapper.MapCredits(document.RootElement.Clone());
+    }
+
+    public async Task<IReadOnlyList<TestBenchWorkflowDto>> ListWorkflowsAsync(CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        var items = new List<TestBenchWorkflowDto>();
+        string? cursor = null;
+        var pages = 0;
+        do
+        {
+            var query = new Dictionary<string, string?> { ["limit"] = "50" };
+            if (!string.IsNullOrWhiteSpace(cursor))
+            {
+                query["cursor"] = cursor;
+            }
+
+            using var document = await SendAsync(
+                HttpMethod.Get,
+                QueryHelpers.AddQueryString("v1/workflows", query),
+                body: null,
+                cancellationToken);
+            var page = CleatJsonMapper.MapWorkflows(document.RootElement.Clone());
+            items.AddRange(page.Items);
+            cursor = page.HasMore ? page.NextCursor : null;
+            pages++;
+        }
+        while (!string.IsNullOrWhiteSpace(cursor) && pages < 10);
+
+        return items;
+    }
+
+    public async Task<TestBenchWorkflowRunDto> RunWorkflowAsync(
+        string workflowId,
+        string opportunityId,
+        CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        if (!IsValidOpportunityId(workflowId))
+        {
+            throw new CleatUpstreamException("Workflow id looks invalid.", 400, "invalid_workflow_id");
+        }
+
+        if (!IsValidOpportunityId(opportunityId))
+        {
+            throw new CleatUpstreamException("Opportunity id looks invalid.", 400, "invalid_opportunity_id");
+        }
+
+        var payload = new System.Text.Json.Nodes.JsonObject
+        {
+            ["payload"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["opportunity_id"] = opportunityId,
+            },
+            ["dry_run"] = false,
+        };
+        using var document = await SendAsync(
+            HttpMethod.Post,
+            "v1/workflows/" + Uri.EscapeDataString(workflowId) + "/run",
+            payload.ToJsonString(),
+            cancellationToken);
+        return CleatJsonMapper.TryMapWorkflowRun(document.RootElement.Clone())
+            ?? throw new CleatUpstreamException("CLEATUS did not return a workflow run.", 502);
+    }
+
+    public async Task<TestBenchWorkflowRunDto> GetWorkflowRunAsync(string runId, CancellationToken cancellationToken)
+    {
+        EnsureConfigured();
+        if (!IsValidOpportunityId(runId))
+        {
+            throw new CleatUpstreamException("Workflow run id looks invalid.", 400, "invalid_workflow_run_id");
+        }
+
+        using var document = await SendAsync(
+            HttpMethod.Get,
+            "v1/workflows/runs/" + Uri.EscapeDataString(runId),
+            body: null,
+            cancellationToken);
+        return CleatJsonMapper.TryMapWorkflowRun(document.RootElement.Clone())
+            ?? throw new CleatUpstreamException("CLEATUS did not return a workflow run.", 502);
     }
 
     public async Task UpdatePursuitAsync(

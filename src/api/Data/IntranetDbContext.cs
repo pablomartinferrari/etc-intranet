@@ -17,6 +17,8 @@ public class IntranetDbContext(DbContextOptions<IntranetDbContext> options) : Db
 
     public DbSet<SalesPromptMeta> SalesPromptMetas => Set<SalesPromptMeta>();
 
+    public DbSet<SalesTestBenchRun> SalesTestBenchRuns => Set<SalesTestBenchRun>();
+
     public DbSet<FeatureRequest> FeatureRequests => Set<FeatureRequest>();
 
     public DbSet<AgentSource> AgentSources => Set<AgentSource>();
@@ -113,6 +115,18 @@ public class IntranetDbContext(DbContextOptions<IntranetDbContext> options) : Db
             entity.Property(e => e.UpdatedByEmail).HasMaxLength(320);
             entity.HasIndex(e => new { e.Type, e.CleatusId }).IsUnique();
             entity.HasIndex(e => e.UpdatedAt);
+        });
+
+        modelBuilder.Entity<SalesTestBenchRun>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).HasMaxLength(64);
+            entity.Property(e => e.UserName).HasMaxLength(200);
+            entity.Property(e => e.UserEmail).HasMaxLength(320);
+            entity.Property(e => e.RequestText).HasMaxLength(2000);
+            entity.Property(e => e.VariationsJson).HasMaxLength(16_000);
+            entity.Property(e => e.SummaryJson).HasMaxLength(8_000);
+            entity.HasIndex(e => e.CreatedAt);
         });
 
         modelBuilder.Entity<FeatureRequest>(entity =>

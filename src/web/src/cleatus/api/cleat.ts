@@ -285,6 +285,145 @@ export async function runSavedSearch(
   );
 }
 
+export type TestBenchConfig = {
+  enabled: boolean;
+  workflowsEnabled: boolean;
+  defaultVariationCount: number;
+  maxVariationCount: number;
+  canCreateSavedSearch: boolean;
+  noticeTypes: string[];
+};
+
+export type TestBenchFilter = {
+  query?: string | null;
+  naicsCodes?: string | null;
+  agencies?: string | null;
+  states?: string | null;
+  setAsides?: string | null;
+  noticeType?: string | null;
+  postedSince?: string | null;
+  dueBefore?: string | null;
+  minScore?: number | null;
+  status?: string | null;
+};
+
+export type TestBenchVariation = {
+  label: string;
+  rationale?: string | null;
+  filters: TestBenchFilter;
+  warnings?: string[];
+};
+
+export type TestBenchProposeResponse = {
+  requestText: string;
+  variations: TestBenchVariation[];
+  warnings: string[];
+  provider?: string | null;
+  model?: string | null;
+};
+
+export type TestBenchVariationResult = TestBenchVariation & {
+  count: number;
+  avgScore: number | null;
+  medianScore: number | null;
+  uniqueIds: string[];
+  items: Opportunity[];
+};
+
+export type TestBenchCombinedHit = {
+  opportunity: Opportunity;
+  variationIndexes: number[];
+  variationLabels: string[];
+};
+
+export type TestBenchRunResponse = {
+  runId: number;
+  variations: TestBenchVariationResult[];
+  overlap: number[][];
+  combined: TestBenchCombinedHit[];
+  combinedCount: number;
+};
+
+export type TestBenchCredits = {
+  usedCredits: number;
+  totalCredits: number;
+  remainingCredits: number;
+  isOverLimit: boolean;
+  enforcementEnabled: boolean;
+};
+
+export type TestBenchWorkflow = {
+  id: string;
+  name: string | null;
+  status: string | null;
+  triggerEvent: string | null;
+  cleatusUrl: string | null;
+};
+
+export type TestBenchWorkflowRun = {
+  id: string;
+  workflowId: string | null;
+  status: string;
+  error: string | null;
+  cleatusUrl: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+
+export async function fetchTestBenchConfig(): Promise<TestBenchConfig | null> {
+  try {
+    return await getJson<TestBenchConfig>("/api/cleat/test-bench");
+  } catch (err) {
+    if (err instanceof CleatApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function proposeTestBench(
+  requestText: string,
+  count?: number,
+): Promise<TestBenchProposeResponse> {
+  return sendJson<TestBenchProposeResponse>("/api/cleat/test-bench/propose", "POST", {
+    requestText,
+    count,
+  });
+}
+
+export async function runTestBench(
+  requestText: string,
+  variations: TestBenchVariation[],
+): Promise<TestBenchRunResponse> {
+  return sendJson<TestBenchRunResponse>("/api/cleat/test-bench/run", "POST", {
+    requestText,
+    variations,
+  });
+}
+
+export async function saveTestBenchSearch(body: SavedSearchWriteBody): Promise<PromptLibraryItem> {
+  return sendJson<PromptLibraryItem>("/api/cleat/test-bench/save-search", "POST", body);
+}
+
+export async function fetchTestBenchCredits(): Promise<TestBenchCredits> {
+  return getJson<TestBenchCredits>("/api/cleat/test-bench/credits");
+}
+
+export async function fetchTestBenchWorkflows(): Promise<TestBenchWorkflow[]> {
+  return getJson<TestBenchWorkflow[]>("/api/cleat/test-bench/workflows");
+}
+
+export async function runTestBenchWorkflow(
+  workflowId: string,
+  opportunityId: string,
+): Promise<TestBenchWorkflowRun> {
+  return sendJson<TestBenchWorkflowRun>(
+    `/api/cleat/test-bench/workflows/${encodeURIComponent(workflowId)}/run`,
+    "POST",
+    { opportunityId, confirm: true },
+  );
+}
+
 export async function fetchOpportunity(id: string): Promise<Opportunity> {
   return getJson<Opportunity>(
     `/api/cleat/opportunities/${encodeURIComponent(id)}`,
